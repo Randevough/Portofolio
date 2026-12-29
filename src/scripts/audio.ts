@@ -1,6 +1,4 @@
-// Web Audio micro-interaction sound engine
-
-// Pentatonic frequencies (D2 to E3)
+// Web Audio interaction sounds; D2-E3 pentatonic scale for stack hover.
 const DARK_STACK_FREQUENCIES = [
   73.42,  // D2
   87.31,  // F2
@@ -96,7 +94,6 @@ class DarkAudioEngine {
     }
   }
 
-  // Button click
   public playClick() {
     if (this.muted) return;
     this.initContext();
@@ -122,7 +119,6 @@ class DarkAudioEngine {
     } catch {}
   }
 
-  // Magnetic button hover snap
   public playMagnetic() {
     if (this.muted) return;
     this.initContext();
@@ -152,7 +148,6 @@ class DarkAudioEngine {
     } catch {}
   }
 
-  // Stack hover tone
   public playStackHover(index: number = 0) {
     if (this.muted) return;
     this.initContext();
@@ -189,7 +184,6 @@ class DarkAudioEngine {
     } catch {}
   }
 
-  // Menu open/close latch
   public playBurger(isOpen: boolean) {
     if (this.muted) return;
     this.initContext();
@@ -218,7 +212,6 @@ class DarkAudioEngine {
     } catch {}
   }
 
-  // Row hover sound
   public playRow() {
     if (this.muted) return;
     this.initContext();
@@ -256,7 +249,6 @@ class DarkAudioEngine {
     } catch {}
   }
 
-  // Next project card hover
   public playNextProject() {
     if (this.muted) return;
     this.initContext();
@@ -286,7 +278,6 @@ class DarkAudioEngine {
     } catch {}
   }
 
-  // Page transition sound
   public playTransition() {
     if (this.muted) return;
     this.initContext();

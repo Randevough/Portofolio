@@ -6,7 +6,6 @@ import { STACK } from '../data/portfolio';
 
 gsap.registerPlugin(ScrollTrigger);
 
-// Studio Grotesk main script
 (function () {
   'use strict';
   sound.bindAutoListeners();
@@ -26,7 +25,6 @@ gsap.registerPlugin(ScrollTrigger);
   var $$ = function <T extends HTMLElement = HTMLElement>(s: string, c?: Element | Document): T[] { return Array.prototype.slice.call((c || document).querySelectorAll<T>(s)); };
   var esc = function (s: string): string { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
 
-  // Stack evidence interaction
   var stackHost = $('[data-stack]');
   var proofHost = $('[data-proof]');
   var stackHint = $('[data-stack-hint]');
@@ -77,12 +75,10 @@ gsap.registerPlugin(ScrollTrigger);
     techItems.forEach(function (el, i) {
       el.addEventListener('mouseenter', function () {
         sound.playStackHover(i);
-        // Preview hovered stack; locked active stack remains visibly active
         renderEvidence(i);
       });
 
       el.addEventListener('mouseleave', function () {
-        // Return evidence to locked active stack (or reset if none locked)
         renderEvidence(lockedIndex);
       });
 
@@ -98,12 +94,10 @@ gsap.registerPlugin(ScrollTrigger);
       el.addEventListener('click', function () {
         triggerClickAnim(el);
         if (lockedIndex === i) {
-          // Toggle off
           lockedIndex = null;
           updateActiveClasses();
           renderEvidence(null);
         } else {
-          // Lock active selection
           lockedIndex = i;
           updateActiveClasses();
           renderEvidence(i);
@@ -120,7 +114,6 @@ gsap.registerPlugin(ScrollTrigger);
     renderEvidence(null);
   }
 
-  // Split words for text animation
   $$('[data-split]').forEach(function (el) {
     if (el.querySelector('.word')) return;
     var words = (el.textContent || '').trim().split(/\s+/);
@@ -129,7 +122,6 @@ gsap.registerPlugin(ScrollTrigger);
     }).join(' ');
   });
 
-  // Scroll reveals
   var revealTargets = $$('[data-split], [data-fade], .section__head');
 
   function showAll() {
@@ -156,8 +148,6 @@ gsap.registerPlugin(ScrollTrigger);
     });
   }
 
-  // Hero intro (non-blocking, no splash delay or UA sniffing)
-  var loader = $('[data-loader]');
   var heroTitle = $('[data-hero-title]');
 
   if (heroTitle) {
@@ -167,8 +157,6 @@ gsap.registerPlugin(ScrollTrigger);
   }
 
   function startHero() {
-    var heroEl = $('.hero');
-    if (heroEl) heroEl.classList.add('is-pushed');
     if (heroTitle) heroTitle.classList.add('is-in');
     $$('.hero [data-fade]').forEach(function (el, i) {
       el.style.setProperty('--d', (150 + i * 90) + 'ms');
@@ -176,10 +164,8 @@ gsap.registerPlugin(ScrollTrigger);
     });
   }
 
-  if (loader) loader.classList.add('is-ready', 'is-out', 'is-done');
   startHero();
 
-  // Pointer spotlight
   var spot = $('[data-spot]');
   if (spot && FINE && MOTION) {
     var tx = window.innerWidth / 2, ty = window.innerHeight / 2;
@@ -208,23 +194,6 @@ gsap.registerPlugin(ScrollTrigger);
     window.addEventListener('mouseleave', function () { if (spot) spot.classList.remove('is-on'); });
   }
 
-  /* ---------------------------------------------------------------
-     CLOCK
-     --------------------------------------------------------------- */
-  var clocks = $$('[data-clock]');
-  if (clocks.length) {
-    var tick = function () {
-      var t = new Date().toLocaleTimeString('en-GB', {
-        timeZone: 'Asia/Jakarta', hour12: false,
-        hour: '2-digit', minute: '2-digit', second: '2-digit'
-      });
-      clocks.forEach(function (c) { c.textContent = t + ' WIB'; });
-    };
-    tick();
-    setInterval(tick, 1000);
-  }
-
-  // Nav & mobile menu
   var nav = $('[data-nav]');
   var burger = $('[data-burger]') as HTMLButtonElement | null;
   var navmenu = $('[data-navmenu]');
@@ -282,7 +251,6 @@ gsap.registerPlugin(ScrollTrigger);
   window.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeMenu(true); });
   window.addEventListener('resize', function () { if (window.innerWidth > 1020) closeMenu(false); });
 
-  // Contact form
   var form = $('[data-cform]') as HTMLFormElement | null;
   if (form) {
     var status = $('[data-cform-status]', form);
@@ -412,7 +380,7 @@ gsap.registerPlugin(ScrollTrigger);
       e.preventDefault();
       if (!form) return;
 
-      // Rate limiting: 60-second cooldown per client
+      // 60s client cooldown between submissions.
       var lastSubmit = 0;
       try {
         lastSubmit = parseInt(localStorage.getItem(COOLDOWN_KEY) || '0', 10);
@@ -428,7 +396,7 @@ gsap.registerPlugin(ScrollTrigger);
         return;
       }
 
-      // Time-trap anti-bot: submissions under 2 seconds from mount
+      // Block submissions under 2s from mount.
       if (now - formMountedAt < 2000) {
         if (status) {
           status.textContent = 'Please take a moment before sending.';
@@ -548,7 +516,6 @@ gsap.registerPlugin(ScrollTrigger);
         });
     });
 
-    /* Quick inquiry pre-fill from Services cards */
     var svcButtons = $$('[data-svc-inquire]');
     svcButtons.forEach(function (btn) {
       btn.addEventListener('click', function () {
@@ -571,7 +538,6 @@ gsap.registerPlugin(ScrollTrigger);
       });
     });
 
-    /* 1-Click Copy Email to Clipboard */
     var copyBtn = $('[data-copy-email]') as HTMLButtonElement | null;
     var copyLabel = $('[data-copy-label]') as HTMLElement | null;
     if (copyBtn) {
@@ -601,7 +567,6 @@ gsap.registerPlugin(ScrollTrigger);
     }
   }
 
-  // Hero video canvas text mask
   var heroMask = $('[data-hero-mask]') as HTMLElement | null;
   var heroVideo = $('[data-hero-video]') as HTMLVideoElement | null;
   var heroCanvas = $('[data-hero-canvas]') as HTMLCanvasElement | null;
@@ -659,7 +624,7 @@ gsap.registerPlugin(ScrollTrigger);
       posterImg.src = posterUrl;
     }
 
-    // Exact cubic-bezier(.22, 1, .36, 1) solver matching CSS var(--ease)
+    // Match CSS var(--ease) cubic-bezier(.22, 1, .36, 1).
     var easeOutStudio = function (p: number): number {
       if (p <= 0) return 0;
       if (p >= 1) return 1;
@@ -721,7 +686,6 @@ gsap.registerPlugin(ScrollTrigger);
       context.scale(dpr, dpr);
       context.clearRect(0, 0, cWidth, cHeight);
 
-      // 1. Draw Text as Destination Mask with staggered line slide
       var now = performance.now();
       isAnimDone = (heroStartTime === 1) || (heroStartTime > 0 && now - heroStartTime > 1350);
 
@@ -760,7 +724,6 @@ gsap.registerPlugin(ScrollTrigger);
         context.restore();
       }
 
-      // Composite video or poster image into text glyphs
       var hasVideo = heroVideo.readyState >= 2;
       var hasPoster = !!(posterImg && posterImg.complete && posterImg.naturalWidth > 0);
 
@@ -854,7 +817,6 @@ gsap.registerPlugin(ScrollTrigger);
     heroVideo.removeAttribute('autoplay');
   }
 
-  /* ---------- page transition curtain ---------- */
   var curtain = $('[data-pt-curtain]');
   if (curtain && MOTION) {
     window.addEventListener('pageshow', function () {
@@ -869,9 +831,6 @@ gsap.registerPlugin(ScrollTrigger);
       if (!href || e.metaKey || e.ctrlKey || e.shiftKey || a.target === '_blank') return;
       e.preventDefault();
       sound.playTransition();
-      try {
-        sessionStorage.setItem('rv-visited', '1');
-      } catch (err) {}
       if (curtain) {
         curtain.classList.add('is-cover');
         requestAnimationFrame(function () { if (curtain) curtain.classList.add('is-on'); });
@@ -880,7 +839,6 @@ gsap.registerPlugin(ScrollTrigger);
     });
   }
 
-  /* ---------- background warms on the human sections ---------- */
   var tintZones = [
     { id: 'about', c: '#161513' },
     { id: 'experience', c: '#161513' },
@@ -908,10 +866,8 @@ gsap.registerPlugin(ScrollTrigger);
     tintZones.forEach(function (z) { tintObs.observe(z.el); });
   }
 
-  // Motion enhancements (GSAP)
   if (!MOTION) return;
 
-  // Smooth scroll (desktop)
   var lenis: any = null;
   var isTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0) || (window.innerWidth <= 820);
   if (!isTouch) {
@@ -938,7 +894,6 @@ gsap.registerPlugin(ScrollTrigger);
     });
   });
 
-  // Section rail
   var railBtns = $$('[data-srail-to]');
   if (railBtns.length) {
     railBtns.forEach(function (b) {
@@ -970,7 +925,6 @@ gsap.registerPlugin(ScrollTrigger);
     window.addEventListener('resize', markRail);
   }
 
-  // Responsive animations
   var mm = gsap.matchMedia();
 
   mm.add(DESKTOP, function () {
@@ -999,6 +953,7 @@ gsap.registerPlugin(ScrollTrigger);
           scrub: true,
           snap: {
             snapTo: panels.length > 1 ? 1 / (panels.length - 1) : 1,
+            directional: false,
             duration: { min: 0.25, max: 0.6 },
             delay: 0.08,
             ease: 'power2.inOut'

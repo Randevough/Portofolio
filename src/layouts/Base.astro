@@ -1,6 +1,5 @@
 ---
 import TextureLayers from '../components/TextureLayers.astro';
-import Loader from '../components/Loader.astro';
 import Nav from '../components/Nav.astro';
 import Footer from '../components/Footer.astro';
 import SectionRail from '../components/SectionRail.astro';
@@ -9,7 +8,6 @@ import '../styles/global.css';
 interface Props {
   title: string;
   description: string;
-  showLoader?: boolean;
   isCaseStudy?: boolean;
   showRail?: boolean;
   preloadImage?: string;
@@ -23,7 +21,6 @@ interface Props {
 const {
   title,
   description,
-  showLoader = false,
   isCaseStudy = false,
   showRail = false,
   preloadImage,
@@ -149,9 +146,8 @@ const schemaData = {
 <meta name="theme-color" content="#121211">
 <meta name="google-site-verification" content="ws6bbgVD92MH1Oy8r5Tt9U_n7PkneGLB2aq3X3GW6As">
 <meta name="referrer" content="strict-origin-when-cross-origin">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: https: blob:; media-src 'self' data: blob:; connect-src 'self' https://api.web3forms.com; form-action 'self' https://api.web3forms.com; object-src 'none'; base-uri 'self'; upgrade-insecure-requests;">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-C4/QTPlJWYiawTABdqp7N7kvjFuw6yBwKPUn6vjKFKs='; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; media-src 'self'; connect-src 'self' https://api.web3forms.com; form-action 'self' https://api.web3forms.com; object-src 'none'; base-uri 'none'; frame-src 'none'; script-src-attr 'none'; upgrade-insecure-requests;">
 
-<!-- Open Graph / Facebook -->
 <meta property="og:type" content={isCaseStudy ? 'article' : 'profile'}>
 <meta property="og:url" content={canonicalURL}>
 <meta property="og:title" content={title}>
@@ -164,7 +160,6 @@ const schemaData = {
 <meta property="og:site_name" content="Muhamad Rafi Fernanda">
 <meta property="og:locale" content="en_US">
 
-<!-- Twitter Card -->
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:url" content={canonicalURL}>
 <meta name="twitter:title" content={title}>
@@ -172,7 +167,6 @@ const schemaData = {
 <meta name="twitter:image" content={socialImageURL}>
 {ogImageAlt && <meta name="twitter:image:alt" content={ogImageAlt}>}
 
-<!-- Favicon & Touch Icons -->
 <link rel="icon" type="image/png" href="/favicon-96x96.png" sizes="96x96">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="shortcut icon" href="/favicon.ico">
@@ -180,8 +174,7 @@ const schemaData = {
 <meta name="apple-mobile-web-app-title" content="Rafi Fernanda">
 <link rel="manifest" href="/site.webmanifest">
 
-<!-- Structured Data -->
-<script type="application/ld+json" is:inline set:html={JSON.stringify(schemaData)} />
+<script type="application/ld+json" is:inline set:html={JSON.stringify(schemaData).replace(/</g, '\\u003c')} />
 
 {preloadImage && <link rel="preload" as="image" href={preloadImage} fetchpriority="high">}
 <link rel="preload" href="/fonts/inter-tight-7-NGSwv5HMAFg6IuGlBNMjxLsH8ag.woff2" as="font" type="font/woff2" crossorigin>
@@ -200,7 +193,6 @@ if(c.length)d.className=(d.className+' '+c.join(' ')).trim();})();
 <div class="pt" data-pt-curtain aria-hidden="true"><span class="pt__mark">Muhamad Rafi Fernanda</span></div>
 <TextureLayers />
 
-{showLoader && <Loader />}
 <div class="cursor" data-cursor aria-hidden="true"><span class="cursor__label" data-cursor-label></span></div>
 
 <Nav isCaseStudy={isCaseStudy} />

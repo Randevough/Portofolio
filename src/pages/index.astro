@@ -29,7 +29,7 @@ const andalasiaRoute = `${base}work/andalasia/`;
   ogImageAlt="Muhamad Rafi Fernanda, full-stack web developer in Jakarta. Open to internships and freelance projects."
 >
   <main id="top">
-    <!-- ============ 01 HERO ============ -->
+    <!-- Hero -->
     <section class="hero">
       <div class="hero__inner">
         <p class="hero__eyebrow mono" data-fade>
@@ -91,8 +91,7 @@ const andalasiaRoute = `${base}work/andalasia/`;
       </div>
     </section>
 
-    <!-- ============ 02 MARQUEE ============ -->
-    <section class="marquee" data-marquee aria-hidden="true">
+    <section class="marquee" aria-hidden="true">
       <div class="marquee__track">
         <div class="marquee__group">
           <span>Full-stack web apps</span><i>|</i>
@@ -115,7 +114,6 @@ const andalasiaRoute = `${base}work/andalasia/`;
       </div>
     </section>
 
-    <!-- ============ 03 STATEMENT ============ -->
     <section class="statement" data-skew>
       <span class="statement__mark mono" data-fade>Engineering standard</span>
       <p class="statement__text" data-split>
@@ -137,7 +135,6 @@ const andalasiaRoute = `${base}work/andalasia/`;
       </p>
     </section>
 
-    <!-- ============ 04 HOW I WORK ============ -->
     <section class="how" data-skew>
       <h2
         class="section__note mono how__heading"
@@ -183,7 +180,6 @@ const andalasiaRoute = `${base}work/andalasia/`;
       </ul>
     </section>
 
-    <!-- ============ 05 WORK ============ -->
     <section class="work" id="work">
       <div class="work__head">
         <div class="section__head">
@@ -214,7 +210,6 @@ const andalasiaRoute = `${base}work/andalasia/`;
 
       <div class="work__pin" data-work-pin>
         <div class="work__track" data-work-track>
-          <!-- Panel 1: CodeQuest -->
           <article class="panel">
             <a
               class="panel__media"
@@ -286,7 +281,6 @@ const andalasiaRoute = `${base}work/andalasia/`;
             </div>
           </article>
 
-          <!-- Panel 2: AksaraNetra -->
           <article class="panel">
             <a
               class="panel__media"
@@ -358,7 +352,6 @@ const andalasiaRoute = `${base}work/andalasia/`;
             </div>
           </article>
 
-          <!-- Panel 3: UKM Coding -->
           <article class="panel">
             <a
               class="panel__media"
@@ -430,7 +423,6 @@ const andalasiaRoute = `${base}work/andalasia/`;
             </div>
           </article>
 
-          <!-- Panel 4: Andalasia Creative -->
           <article class="panel">
             <a
               class="panel__media"
@@ -511,7 +503,6 @@ const andalasiaRoute = `${base}work/andalasia/`;
       </div>
     </section>
 
-    <!-- ============ 06 SERVICES ============ -->
     <section class="section services" id="services" data-skew>
       <div class="section__head">
         <h2 class="section__title" data-split>
@@ -529,7 +520,6 @@ const andalasiaRoute = `${base}work/andalasia/`;
       </div>
 
       <div class="svc">
-        <!-- Card 01: Web Applications & Digital Products -->
         <div class="svc__card" data-fade>
           <div class="svc__top">
             <span class="svc__badge mono">FOR STARTUPS &amp; PRODUCTS</span>
@@ -634,7 +624,6 @@ const andalasiaRoute = `${base}work/andalasia/`;
           </a>
         </div>
 
-        <!-- Card 02: Business Websites & Content Management -->
         <div class="svc__card" data-fade>
           <div class="svc__top">
             <span class="svc__badge mono">FOR COMPANIES &amp; BRANDS</span>
@@ -738,7 +727,6 @@ const andalasiaRoute = `${base}work/andalasia/`;
           </a>
         </div>
 
-        <!-- Card 03: Internal Tools & Custom Dashboards -->
         <div class="svc__card" data-fade>
           <div class="svc__top">
             <span class="svc__badge mono">FOR OPERATIONS &amp; TEAMS</span>
@@ -872,7 +860,6 @@ const andalasiaRoute = `${base}work/andalasia/`;
       </ol>
     </section>
 
-    <!-- ============ 07 ABOUT ============ -->
     <section class="section about" id="about" data-skew>
       <div class="section__head">
         <h2 class="section__title" data-split>
@@ -938,7 +925,6 @@ const andalasiaRoute = `${base}work/andalasia/`;
       </div>
     </section>
 
-    <!-- ============ 08 EXPERIENCE ============ -->
     <section class="section exp" id="experience" data-skew>
       <div class="section__head">
         <h2 class="section__title" data-split>
@@ -946,7 +932,7 @@ const andalasiaRoute = `${base}work/andalasia/`;
         </h2>
         <p class="section__note mono" data-fade>Select a row for detail</p>
       </div>
-      <div class="rows" data-rows>
+      <div class="rows">
         {
           ROLES.map((r, i) => (
             <details class="row" data-fade style={`--d:${(i % 3) * 60}ms`}>
@@ -970,7 +956,6 @@ const andalasiaRoute = `${base}work/andalasia/`;
       </div>
     </section>
 
-    <!-- ============ 09 STACK ============ -->
     <section class="section stack" id="stack">
       <div class="section__head">
         <h2 class="section__title" data-split>
@@ -988,7 +973,6 @@ const andalasiaRoute = `${base}work/andalasia/`;
               <button
                 type="button"
                 class={`stack__item${t.key ? " is-key" : ""}`}
-                data-tech={i}
                 data-fade
                 style={`--d:${(i % 7) * 40}ms`}
               >
@@ -1045,7 +1029,6 @@ const andalasiaRoute = `${base}work/andalasia/`;
       </div>
     </section>
 
-    <!-- ============ 10 CONTACT ============ -->
     <section class="section contact" id="contact" data-skew>
       <div class="contact__top">
         <h2 class="contact__title" data-split>
