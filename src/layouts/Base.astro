@@ -13,7 +13,6 @@ interface Props {
   isCaseStudy?: boolean;
   showRail?: boolean;
   preloadImage?: string;
-  preloadVideo?: string;
   ogImage?: string;
 }
 
@@ -24,7 +23,6 @@ const {
   isCaseStudy = false,
   showRail = false,
   preloadImage,
-  preloadVideo,
   ogImage,
 } = Astro.props;
 
@@ -113,7 +111,7 @@ const schemaData = {
               {
                 '@type': 'ListItem',
                 'position': 3,
-                'name': title.split('—')[0].trim(),
+                'name': title.split(/\s*[—|]\s*/)[0].trim(),
                 'item': canonicalURL.toString()
               }
             ]
@@ -139,7 +137,6 @@ const schemaData = {
 <meta name="theme-color" content="#121211">
 <meta name="google-site-verification" content="ws6bbgVD92MH1Oy8r5Tt9U_n7PkneGLB2aq3X3GW6As">
 <meta name="referrer" content="strict-origin-when-cross-origin">
-<meta http-equiv="X-Content-Type-Options" content="nosniff">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: https: blob:; media-src 'self' data: blob:; connect-src 'self' https://api.web3forms.com; form-action 'self' https://api.web3forms.com; object-src 'none'; base-uri 'self'; upgrade-insecure-requests;">
 
 <!-- Open Graph / Facebook -->
@@ -173,20 +170,19 @@ const schemaData = {
 <script type="application/ld+json" is:inline set:html={JSON.stringify(schemaData)} />
 
 {preloadImage && <link rel="preload" as="image" href={preloadImage} fetchpriority="high">}
-{preloadVideo && <link rel="preload" as="video" href={preloadVideo} type="video/webm">}
 <link rel="preload" href="/fonts/inter-tight-7-NGSwv5HMAFg6IuGlBNMjxLsH8ag.woff2" as="font" type="font/woff2" crossorigin>
 <script is:inline>
 (function(){var d=document.documentElement,c=[];
 try{
   if(!window.matchMedia('(prefers-reduced-motion: reduce)').matches)c.push('motion');
   if(window.matchMedia('(hover:hover) and (pointer:fine)').matches)c.push('fine');
-  if(sessionStorage.getItem('rv-visited')==='1')c.push('skip-loader');
 }catch(e){}
 if(c.length)d.className=(d.className+' '+c.join(' ')).trim();})();
 </script>
 </head>
 <body>
 
+<a class="skip-link" href="#top">Skip to main content</a>
 <div class="pt" data-pt-curtain aria-hidden="true"><span class="pt__mark">Muhamad Rafi Fernanda</span></div>
 <TextureLayers />
 

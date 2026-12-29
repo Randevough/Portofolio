@@ -156,7 +156,7 @@ gsap.registerPlugin(ScrollTrigger);
     });
   }
 
-  // Hero intro and loader
+  // Hero intro (non-blocking, no splash delay or UA sniffing)
   var loader = $('[data-loader]');
   var heroTitle = $('[data-hero-title]');
 
@@ -176,53 +176,8 @@ gsap.registerPlugin(ScrollTrigger);
     });
   }
 
-  var loaderCount = $('[data-loader-count]');
-
-  function runCounter(ms: number) {
-    if (!loaderCount) return;
-    var t0 = performance.now();
-    var step = function (now: number) {
-      var p = Math.min(1, (now - t0) / ms);
-      var v = Math.round((1 - Math.pow(1 - p, 3)) * 100);
-      if (loaderCount) loaderCount.textContent = v < 100 ? ('0' + v).slice(-2) : '100';
-      if (p < 1) requestAnimationFrame(step);
-    };
-    requestAnimationFrame(step);
-  }
-
-  var skipLoader = false;
-  try {
-    skipLoader = sessionStorage.getItem('rv-visited') === '1';
-  } catch (err) { skipLoader = false; }
-
-  var isAudit = typeof navigator !== 'undefined' && /Chrome-Lighthouse|Googlebot|HeadlessChrome/i.test(navigator.userAgent);
-  if (isAudit) skipLoader = true;
-
-  if (skipLoader) {
-    html.classList.add('skip-loader');
-  }
-
-  if (!MOTION || skipLoader) {
-    if (loader) loader.classList.add('is-ready', 'is-out', 'is-done');
-    startHero();
-  } else if (loader) {
-    try {
-      sessionStorage.setItem('rv-visited', '1');
-    } catch (err) {}
-    requestAnimationFrame(function () {
-      requestAnimationFrame(function () {
-        if (loader) loader.classList.add('is-ready');
-        runCounter(1150);
-      });
-    });
-    setTimeout(function () { if (loader) loader.classList.add('is-out'); startHero(); }, 1450);
-    setTimeout(function () { if (loader) loader.classList.add('is-done'); }, 2350);
-  } else {
-    try {
-      sessionStorage.setItem('rv-visited', '1');
-    } catch (err) {}
-    startHero();
-  }
+  if (loader) loader.classList.add('is-ready', 'is-out', 'is-done');
+  startHero();
 
   // Pointer spotlight
   var spot = $('[data-spot]');
@@ -271,8 +226,9 @@ gsap.registerPlugin(ScrollTrigger);
 
   // Nav & mobile menu
   var nav = $('[data-nav]');
-  var burger = $('[data-burger]');
+  var burger = $('[data-burger]') as HTMLButtonElement | null;
   var navmenu = $('[data-navmenu]');
+  var inertTargets = $$('main, footer, [data-srail]');
   var lastY = 0;
 
   function onScrollNav() {
@@ -287,19 +243,44 @@ gsap.registerPlugin(ScrollTrigger);
   window.addEventListener('scroll', onScrollNav, { passive: true });
   onScrollNav();
 
-  function closeMenu() {
-    html.classList.remove('menu-open');
-    if (burger) burger.setAttribute('aria-expanded', 'false');
-  }
-  if (burger) {
-    burger.addEventListener('click', function () {
-      var open = html.classList.toggle('menu-open');
-      if (burger) burger.setAttribute('aria-expanded', open ? 'true' : 'false');
-      if (open && nav) nav.classList.remove('is-hidden');
+  function setBackgroundInert(isInert: boolean) {
+    inertTargets.forEach(function (el) {
+      if (isInert) el.setAttribute('inert', '');
+      else el.removeAttribute('inert');
     });
   }
-  if (navmenu) $$('a', navmenu).forEach(function (a) { a.addEventListener('click', closeMenu); });
-  window.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeMenu(); });
+
+  function closeMenu(returnFocus?: boolean) {
+    if (!html.classList.contains('menu-open')) return;
+    html.classList.remove('menu-open');
+    if (burger) burger.setAttribute('aria-expanded', 'false');
+    if (navmenu) navmenu.setAttribute('inert', '');
+    setBackgroundInert(false);
+    if (returnFocus && burger) burger.focus();
+  }
+
+  function openMenu() {
+    html.classList.add('menu-open');
+    if (burger) burger.setAttribute('aria-expanded', 'true');
+    if (nav) nav.classList.remove('is-hidden');
+    if (navmenu) navmenu.removeAttribute('inert');
+    setBackgroundInert(true);
+    var firstLink = navmenu ? $('a', navmenu) : null;
+    if (firstLink) {
+      var targetLink = firstLink;
+      requestAnimationFrame(function () { targetLink.focus(); });
+    }
+  }
+
+  if (burger) {
+    burger.addEventListener('click', function () {
+      if (html.classList.contains('menu-open')) closeMenu(true);
+      else openMenu();
+    });
+  }
+  if (navmenu) $$('a', navmenu).forEach(function (a) { a.addEventListener('click', function () { closeMenu(false); }); });
+  window.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeMenu(true); });
+  window.addEventListener('resize', function () { if (window.innerWidth > 1020) closeMenu(false); });
 
   // Contact form
   var form = $('[data-cform]') as HTMLFormElement | null;
@@ -329,17 +310,42 @@ gsap.registerPlugin(ScrollTrigger);
       return true;
     };
 
+    var setFieldError = function (
+      f: HTMLElement,
+      input: HTMLInputElement | HTMLTextAreaElement,
+      isBad: boolean
+    ) {
+      f.classList.toggle('is-bad', isBad);
+      input.setAttribute('aria-invalid', isBad ? 'true' : 'false');
+      var errId = input.dataset.error;
+      if (!errId) return;
+      var ids = (input.getAttribute('aria-describedby') || '')
+        .split(/\s+/)
+        .filter(function (id) { return id && id !== errId; });
+      if (isBad) ids.push(errId);
+      if (ids.length) input.setAttribute('aria-describedby', ids.join(' '));
+      else input.removeAttribute('aria-describedby');
+    };
+
     $$('[data-field]', form || undefined).forEach(function (f) {
       var input = $('input, textarea', f) as HTMLInputElement | HTMLTextAreaElement | null;
       if (!input) return;
       input.addEventListener('blur', function () {
         if (!input) return;
-        if (input.value.trim() === '') { f.classList.remove('is-bad'); return; }
-        f.classList.toggle('is-bad', !validity(input));
+        if (input.value.trim() === '') { setFieldError(f, input, false); return; }
+        setFieldError(f, input, !validity(input));
       });
       input.addEventListener('input', function () {
         if (!input) return;
-        if (f.classList.contains('is-bad') && validity(input)) f.classList.remove('is-bad');
+        if (f.classList.contains('is-bad') && validity(input)) setFieldError(f, input, false);
+      });
+    });
+
+    form.addEventListener('reset', function () {
+      if (!form) return;
+      $$('[data-field]', form).forEach(function (f) {
+        var input = $('input, textarea', f) as HTMLInputElement | HTMLTextAreaElement | null;
+        if (input) setFieldError(f, input, false);
       });
     });
 
@@ -377,18 +383,23 @@ gsap.registerPlugin(ScrollTrigger);
       }
 
       var bad = 0;
+      var firstBad: HTMLInputElement | HTMLTextAreaElement | null = null;
       $$('[data-field]', form).forEach(function (f) {
         var input = $('input, textarea', f) as HTMLInputElement | HTMLTextAreaElement | null;
         if (!input || !input.required) return;
         var ok = validity(input);
-        f.classList.toggle('is-bad', !ok);
-        if (!ok) bad++;
+        setFieldError(f, input, !ok);
+        if (!ok) {
+          if (!firstBad) firstBad = input;
+          bad++;
+        }
       });
       if (bad) {
         if (status) {
           status.textContent = bad + ' field' + (bad > 1 ? 's need' : ' needs') + ' attention';
           status.className = 'cform__status mono is-err';
         }
+        if (firstBad) (firstBad as HTMLInputElement | HTMLTextAreaElement).focus();
         return;
       }
 
@@ -489,21 +500,26 @@ gsap.registerPlugin(ScrollTrigger);
     var copyLabel = $('[data-copy-label]') as HTMLElement | null;
     if (copyBtn) {
       var cBtn = copyBtn;
+      var copyTimer: ReturnType<typeof setTimeout> | null = null;
+      var showCopyState = function (isSuccess: boolean) {
+        if (copyTimer) clearTimeout(copyTimer);
+        cBtn.classList.toggle('is-copied', isSuccess);
+        cBtn.classList.toggle('is-copy-err', !isSuccess);
+        if (copyLabel) copyLabel.textContent = isSuccess ? 'Copied! ✓' : 'Copy failed';
+        copyTimer = setTimeout(function () {
+          cBtn.classList.remove('is-copied', 'is-copy-err');
+          if (copyLabel) copyLabel.textContent = 'Copy';
+        }, 2400);
+      };
+
       cBtn.addEventListener('click', function () {
         var email = cBtn.getAttribute('data-copy-email') || 'muhamadrafifernanda@gmail.com';
-        var handleSuccess = function () {
-          cBtn.classList.add('is-copied');
-          if (copyLabel) copyLabel.textContent = 'Copied! ✓';
-          setTimeout(function () {
-            cBtn.classList.remove('is-copied');
-            if (copyLabel) copyLabel.textContent = 'Copy';
-          }, 2400);
-        };
-
         if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(email).then(handleSuccess).catch(handleSuccess);
+          navigator.clipboard.writeText(email)
+            .then(function () { showCopyState(true); })
+            .catch(function () { showCopyState(false); });
         } else {
-          handleSuccess();
+          showCopyState(false);
         }
       });
     }
@@ -515,7 +531,7 @@ gsap.registerPlugin(ScrollTrigger);
   var heroCanvas = $('[data-hero-canvas]') as HTMLCanvasElement | null;
   var heroTitleEl = $('[data-hero-title]') as HTMLElement | null;
 
-  if (heroMask && heroVideo && heroCanvas && heroTitleEl) {
+  if (heroMask && heroVideo && heroCanvas && heroTitleEl && MOTION) {
     var ctx = heroCanvas.getContext('2d', { alpha: true });
     var lineSpans = Array.from(heroTitleEl.querySelectorAll('.hero__line > span')) as HTMLElement[];
     var dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -582,14 +598,14 @@ gsap.registerPlugin(ScrollTrigger);
       return 1 - Math.pow(1 - t, 3);
     };
 
-    var heroStartTime = (!MOTION || skipLoader) ? 1 : 0;
+    var heroStartTime = 0;
     var startCanvasMotion = function () {
       if (heroStartTime === 0) {
         heroStartTime = performance.now();
       }
     };
 
-    if (titleEl.classList.contains('is-in') || skipLoader) {
+    if (titleEl.classList.contains('is-in')) {
       startCanvasMotion();
     } else {
       var heroObs = new MutationObserver(function () {
@@ -700,7 +716,7 @@ gsap.registerPlugin(ScrollTrigger);
 
         if (!isCanvasReady) {
           var isMidAnimation = !isAnimDone && heroStartTime > 0 && (now - heroStartTime < 1150);
-          if (!isMidAnimation || skipLoader) {
+          if (!isMidAnimation) {
             isCanvasReady = true;
             heroMask.classList.add('is-canvas-ready');
           }
@@ -750,12 +766,16 @@ gsap.registerPlugin(ScrollTrigger);
       });
     }
 
+    heroVideo.preload = 'auto';
     var playPromise = heroVideo.play();
     if (playPromise && playPromise.catch) {
       playPromise.catch(function () {});
     }
 
     scheduleRender();
+  } else if (heroVideo) {
+    heroVideo.pause();
+    heroVideo.removeAttribute('autoplay');
   }
 
   /* ---------- page transition curtain ---------- */
@@ -925,9 +945,10 @@ gsap.registerPlugin(ScrollTrigger);
 
     var foot = $('[data-foot]');
     var spacer = $('[data-footspacer]');
+    var sizeFooter: (() => void) | null = null;
     if (foot && spacer) {
       html.classList.add('footreveal');
-      var sizeFooter = function () {
+      sizeFooter = function () {
         if (spacer && foot) spacer.style.height = foot.offsetHeight + 'px';
       };
       sizeFooter();
@@ -935,6 +956,7 @@ gsap.registerPlugin(ScrollTrigger);
     }
 
     return function () {
+      if (sizeFooter) window.removeEventListener('resize', sizeFooter);
       html.classList.remove('footreveal');
       if (track) gsap.set(track, { clearProps: 'transform' });
       if (skewEls.length) gsap.set(skewEls, { clearProps: 'transform' });

@@ -17,35 +17,49 @@ const indexPrefix = isCaseStudy ? base : "";
     ) : (
       <a class="nav__mark" href="#top">Rafi Fernanda</a>
     )}
-    <nav class="nav__links">
+    <nav class="nav__links" aria-label="Primary">
       <a href={`${indexPrefix}#work`}>Work</a>
       <a href={`${indexPrefix}#services`}>Services</a>
       <a href={`${indexPrefix}#about`}>About</a>
       <a href={`${indexPrefix}#experience`}>Experience</a>
       {!isCaseStudy && <a href="#contact">Contact</a>}
     </nav>
-    <div class="nav__right">
-      {isCaseStudy ? (
-        <a class="btn" href={`${base}#contact`} data-magnetic><span>Contact</span></a>
-      ) : (
-        <a class="btn" href={cvPath} target="_blank" rel="noopener noreferrer" data-magnetic><span>Resume</span><span><img class="arw" src={`${base}arrow.svg`} alt="" aria-hidden="true" /></span></a>
+    <div class="nav__controls">
+      <button type="button" class="nav__sound" data-sound-toggle aria-label="Mute sound">
+        <svg class="nav__sound-on" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M11 5 6 9H2v6h4l5 4V5Z" />
+          <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+          <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+        </svg>
+        <svg class="nav__sound-off" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M11 5 6 9H2v6h4l5 4V5Z" />
+          <line x1="22" y1="9" x2="16" y2="15" />
+          <line x1="16" y1="9" x2="22" y2="15" />
+        </svg>
+      </button>
+      <div class="nav__right">
+        {isCaseStudy ? (
+          <a class="btn" href={`${base}#contact`} data-magnetic><span>Contact</span></a>
+        ) : (
+          <a class="btn" href={cvPath} target="_blank" rel="noopener noreferrer" data-magnetic><span>Resume</span><span><img class="arw" src={`${base}arrow.svg`} alt="" aria-hidden="true" /></span></a>
+        )}
+      </div>
+      {!isCaseStudy && (
+        <button type="button" class="nav__burger" data-burger aria-label="Menu" aria-expanded="false" aria-controls="mobile-menu"><span></span><span></span></button>
       )}
     </div>
-    {!isCaseStudy && (
-      <button class="nav__burger" data-burger aria-label="Menu" aria-expanded="false"><span></span><span></span></button>
-    )}
   </div>
 </header>
 
 {!isCaseStudy && (
-  <div class="navmenu" data-navmenu>
+  <div class="navmenu" id="mobile-menu" data-navmenu role="dialog" aria-modal="true" aria-label="Site menu" inert>
     <a href="#work"><span>01</span>Work</a>
     <a href="#services"><span>02</span>Services</a>
     <a href="#about"><span>03</span>About</a>
     <a href="#experience"><span>04</span>Experience</a>
     <a href="#contact"><span>05</span>Contact</a>
     <div class="navmenu__foot">
-      <a href="https://mail.google.com/mail/?view=cm&fs=1&to=muhamadrafifernanda@gmail.com&su=Project%20Inquiry%20%7C%20Rafi%20Fernanda&body=Hi%20Rafi%2C%0A%0AI%20would%20like%20to%20discuss%20a%20project%20with%20you%3A%0A-%20Project%20Overview%3A%20%0A-%20Target%20Timeline%3A%20%0A-%20Estimated%20Budget%3A%20%0A%0ABest%20regards%2C" target="_blank" rel="noopener noreferrer">muhamadrafifernanda@gmail.com</a>
+      <a href="mailto:muhamadrafifernanda@gmail.com?subject=Project%20Inquiry%20%7C%20Rafi%20Fernanda">muhamadrafifernanda@gmail.com</a>
       <a href={cvPath} target="_blank" rel="noopener noreferrer">Resume <img class="arw" src={`${base}arrow.svg`} alt="" aria-hidden="true" /></a>
     </div>
   </div>

@@ -15,10 +15,8 @@ const andalasiaRoute = `${base}work/andalasia/`;
 <BaseLayout
   title="Muhamad Rafi Fernanda | Full-stack Developer & Software Engineer"
   description="Full-stack developer building reliable web applications, APIs, and real-time dashboards with TypeScript, Next.js, and PostgreSQL. Open for freelance projects and internships."
-  showLoader={true}
   showRail={true}
   preloadImage={heroPoster}
-  preloadVideo={heroWebm}
 >
   <main id="top">
     <!-- ============ 01 HERO ============ -->
@@ -36,11 +34,10 @@ const andalasiaRoute = `${base}work/andalasia/`;
           <video
             class="hero__video-source"
             data-hero-video
-            autoplay
             muted
             loop
             playsinline
-            preload="auto"
+            preload="none"
             poster={heroPoster}
             aria-hidden="true"
           >
@@ -134,13 +131,13 @@ const andalasiaRoute = `${base}work/andalasia/`;
 
     <!-- ============ 04 HOW I WORK ============ -->
     <section class="how" data-skew>
-      <p
-        class="section__note mono"
+      <h2
+        class="section__note mono how__heading"
         data-fade
         style="text-align:left;padding:0 0 clamp(20px,3vh,34px)"
       >
         How I work
-      </p>
+      </h2>
       <ul class="how__list">
         <li class="how__item" data-fade>
           <span class="how__num">01</span>
@@ -841,7 +838,7 @@ const andalasiaRoute = `${base}work/andalasia/`;
         <li>
           <span class="mono">02</span>
           <strong>Transparent Scope</strong>
-          A clear roadmap detailing exact deliverables, milestones, and deliverables
+          A clear roadmap detailing exact scope, milestones, and deliverables
           with no hidden surprises.
         </li>
         <li>
@@ -899,7 +896,7 @@ const andalasiaRoute = `${base}work/andalasia/`;
             software. I build custom websites for businesses, developed the
             official UKM Coding platform, created CodeQuest for developer
             challenges, and engineered a WordPress news CMS during my internship
-            at Jakarta Hitz (Millenial News Group).
+            at JakartaHitz (MillennialNews Group).
           </p>
           <p data-fade>
             I like working on hard problems and seeing them through to the end.
@@ -917,26 +914,27 @@ const andalasiaRoute = `${base}work/andalasia/`;
         <h2 class="section__title" data-split>
           <span class="word"><span style="--d:0ms">Experience</span></span>
         </h2>
-        <p class="section__note mono" data-fade>Hover a row for detail</p>
+        <p class="section__note mono" data-fade>Select a row for detail</p>
       </div>
       <div class="rows" data-rows>
         {
           ROLES.map((r, i) => (
-            <div class="row" data-fade style={`--d:${(i % 3) * 60}ms`}>
-              <div class="row__main">
+            <details class="row" data-fade style={`--d:${(i % 3) * 60}ms`}>
+              <summary class="row__main">
                 <span class="row__year">{r.year}</span>
-                <h3 class="row__role">{r.role}</h3>
+                <span class="row__role">{r.role}</span>
                 <span class="row__org">{r.org}</span>
                 <span
                   class={`row__tag${r.tag === "Current" ? " row__tag--now" : ""}`}
                 >
                   {r.tag}
                 </span>
-              </div>
+                <span class="row__chev" aria-hidden="true">+</span>
+              </summary>
               <div class="row__detail">
                 <p>{r.detail}</p>
               </div>
-            </div>
+            </details>
           ))
         }
       </div>
@@ -1037,13 +1035,11 @@ const andalasiaRoute = `${base}work/andalasia/`;
           <div class="contact__mail-wrap">
             <a
               class="contact__mail"
-              href="https://mail.google.com/mail/?view=cm&fs=1&to=muhamadrafifernanda@gmail.com&su=Project%20Inquiry%20%7C%20Rafi%20Fernanda&body=Hi%20Rafi%2C%0A%0AI%20would%20like%20to%20discuss%20a%20project%20with%20you%3A%0A-%20Project%20Overview%3A%20%0A-%20Target%20Timeline%3A%20%0A-%20Estimated%20Budget%3A%20%0A%0ABest%20regards%2C"
-              target="_blank"
-              rel="noopener noreferrer"
+              href="mailto:muhamadrafifernanda@gmail.com?subject=Project%20Inquiry%20%7C%20Rafi%20Fernanda"
               data-magnetic
             >
               <span>muhamadrafifernanda@gmail.com</span>
-              <span class="contact__mail-badge">Gmail ↗</span>
+              <span class="contact__mail-badge">Email</span>
             </a>
             <button
               type="button"
@@ -1168,10 +1164,12 @@ const andalasiaRoute = `${base}work/andalasia/`;
               placeholder=" "
               required
               autocomplete="name"
+              aria-invalid="false"
+              data-error="f-name-err"
             />
             <label for="f-name">Name</label>
             <span class="field__line"></span>
-            <span class="field__err">Required</span>
+            <span class="field__err" id="f-name-err">Required</span>
           </div>
 
           <div class="field" data-field>
@@ -1182,10 +1180,12 @@ const andalasiaRoute = `${base}work/andalasia/`;
               placeholder=" "
               required
               autocomplete="email"
+              aria-invalid="false"
+              data-error="f-mail-err"
             />
             <label for="f-mail">Email</label>
             <span class="field__line"></span>
-            <span class="field__err">Check the address</span>
+            <span class="field__err" id="f-mail-err">Check the address</span>
           </div>
 
           <div class="field" data-field>
@@ -1196,10 +1196,15 @@ const andalasiaRoute = `${base}work/andalasia/`;
               placeholder=" "
               required
               maxlength="600"
+              aria-invalid="false"
+              data-error="f-msg-err"
               data-counter></textarea>
             <label for="f-msg">What are you building?</label>
             <span class="field__line"></span>
-            <span class="field__count" data-count>0 / 600</span>
+            <div class="field__meta">
+              <span class="field__err" id="f-msg-err">Required</span>
+              <span class="field__count" data-count>0 / 600</span>
+            </div>
           </div>
 
           <div class="cform__foot">

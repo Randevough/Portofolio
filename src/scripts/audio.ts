@@ -13,15 +13,57 @@ const DARK_STACK_FREQUENCIES = [
 
 class DarkAudioEngine {
   private ctx: AudioContext | null = null;
-  private delayNode: DelayNode | null = null;
-  private delayFeedback: GainNode | null = null;
-  private delayFilter: BiquadFilterNode | null = null;
+  private muted: boolean = false;
   private lastStackTime: number = 0;
   private lastMagneticTime: number = 0;
   private lastRowTime: number = 0;
   private lastNextTime: number = 0;
   private lastTransitionTime: number = 0;
   private paperNoiseBuffer: AudioBuffer | null = null;
+
+  constructor() {
+    this.muted = this.readInitialMuted();
+  }
+
+  private readInitialMuted(): boolean {
+    if (typeof window === 'undefined') return true;
+    try {
+      const saved = window.localStorage.getItem('rv-sound-muted');
+      if (saved === '1') return true;
+      if (saved === '0') return false;
+      return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    } catch {
+      return false;
+    }
+  }
+
+  public isMuted(): boolean {
+    return this.muted;
+  }
+
+  public setMuted(nextMuted: boolean) {
+    this.muted = nextMuted;
+    try {
+      window.localStorage.setItem('rv-sound-muted', nextMuted ? '1' : '0');
+    } catch {}
+    if (nextMuted && this.ctx && this.ctx.state === 'running') {
+      this.ctx.suspend().catch(() => {});
+    }
+    this.syncToggleButtons();
+  }
+
+  public toggleMute(): boolean {
+    this.setMuted(!this.muted);
+    return this.muted;
+  }
+
+  private syncToggleButtons() {
+    if (typeof document === 'undefined') return;
+    document.documentElement.classList.toggle('sound-muted', this.muted);
+    document.querySelectorAll<HTMLButtonElement>('[data-sound-toggle]').forEach((btn) => {
+      btn.setAttribute('aria-label', this.muted ? 'Unmute sound' : 'Mute sound');
+    });
+  }
 
   private getPaperNoiseBuffer(): AudioBuffer | null {
     if (!this.ctx) return null;
@@ -42,34 +84,21 @@ class DarkAudioEngine {
   }
 
   private initContext() {
+    if (this.muted) return;
     if (!this.ctx) {
       const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (AudioCtx) {
         this.ctx = new AudioCtx();
-
-        this.delayNode = this.ctx.createDelay();
-        this.delayNode.delayTime.setValueAtTime(0.13, this.ctx.currentTime);
-
-        this.delayFeedback = this.ctx.createGain();
-        this.delayFeedback.gain.setValueAtTime(0.18, this.ctx.currentTime);
-
-        this.delayFilter = this.ctx.createBiquadFilter();
-        this.delayFilter.type = 'lowpass';
-        this.delayFilter.frequency.setValueAtTime(320, this.ctx.currentTime);
-
-        this.delayNode.connect(this.delayFilter);
-        this.delayFilter.connect(this.delayFeedback);
-        this.delayFeedback.connect(this.delayNode);
-        this.delayFilter.connect(this.ctx.destination);
       }
     }
     if (this.ctx && this.ctx.state === 'suspended') {
-      this.ctx.resume();
+      this.ctx.resume().catch(() => {});
     }
   }
 
   // Button click
   public playClick() {
+    if (this.muted) return;
     this.initContext();
     if (!this.ctx || this.ctx.state !== 'running') return;
 
@@ -95,6 +124,7 @@ class DarkAudioEngine {
 
   // Magnetic button hover snap
   public playMagnetic() {
+    if (this.muted) return;
     this.initContext();
     if (!this.ctx || this.ctx.state !== 'running') return;
 
@@ -124,6 +154,7 @@ class DarkAudioEngine {
 
   // Stack hover tone
   public playStackHover(index: number = 0) {
+    if (this.muted) return;
     this.initContext();
     if (!this.ctx || this.ctx.state !== 'running') return;
 
@@ -160,6 +191,7 @@ class DarkAudioEngine {
 
   // Menu open/close latch
   public playBurger(isOpen: boolean) {
+    if (this.muted) return;
     this.initContext();
     if (!this.ctx || this.ctx.state !== 'running') return;
 
@@ -188,6 +220,7 @@ class DarkAudioEngine {
 
   // Row hover sound
   public playRow() {
+    if (this.muted) return;
     this.initContext();
     if (!this.ctx || this.ctx.state !== 'running') return;
 
@@ -225,6 +258,7 @@ class DarkAudioEngine {
 
   // Next project card hover
   public playNextProject() {
+    if (this.muted) return;
     this.initContext();
     if (!this.ctx || this.ctx.state !== 'running') return;
 
@@ -254,6 +288,7 @@ class DarkAudioEngine {
 
   // Page transition sound
   public playTransition() {
+    if (this.muted) return;
     this.initContext();
     if (!this.ctx || this.ctx.state !== 'running') return;
 
@@ -304,16 +339,25 @@ class DarkAudioEngine {
   }
 
   public bindAutoListeners() {
+    this.syncToggleButtons();
+
     const unlock = () => {
+      if (this.muted) return;
       this.initContext();
       window.removeEventListener('pointerdown', unlock);
       window.removeEventListener('keydown', unlock);
     };
-    window.addEventListener('pointerdown', unlock, { once: true });
-    window.addEventListener('keydown', unlock, { once: true });
+    window.addEventListener('pointerdown', unlock);
+    window.addEventListener('keydown', unlock);
 
     document.addEventListener('click', (e) => {
-      const target = (e.target as Element)?.closest('a, button, .panel');
+      const toggleBtn = (e.target as Element)?.closest('[data-sound-toggle]');
+      if (toggleBtn) {
+        const nowMuted = this.toggleMute();
+        if (!nowMuted) this.playClick();
+        return;
+      }
+      const target = (e.target as Element)?.closest('a, button, summary, .panel');
       if (
         target &&
         !target.classList.contains('stack__item') &&

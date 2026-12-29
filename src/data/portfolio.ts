@@ -61,7 +61,7 @@ export const ROLES: RoleItem[] = [
     detail: 'Build custom websites and web applications for business clients, including Andalasia Creative. Handle frontend layouts, CMS setup, and live deployments on production servers.' },
   { year: '2024 - Present', role: 'Community Lead & President', org: 'UKM Coding, Cyber University', tag: 'Leadership',
     detail: 'Lead a campus developer community of 60+ members after serving as Vice President in 2024. Plan workshop schedules, manage club project repositories, and guide students building web applications.' },
-  { year: '2026', role: 'Web Developer Intern', org: 'JakartaHitz, MillenialNews Group', tag: 'Internship',
+  { year: '2026', role: 'Web Developer Intern', org: 'JakartaHitz, MillennialNews Group', tag: 'Internship',
     detail: 'Maintain and build responsive templates for an active digital news portal. Work with WordPress CMS and optimize media assets to keep pages loading fast for mobile readers.' },
   { year: '2026', role: 'Frontend Instructor', org: 'UKM Coding', tag: 'Teaching',
     detail: 'Taught a practical web development course for 30 university students under UKM Coding (NGOEPI initiative). Guided participants through HTML, CSS, and JavaScript basics up to deploying their first live websites.' },
