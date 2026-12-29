@@ -13,8 +13,8 @@ const andalasiaRoute = `${base}work/andalasia/`;
 ---
 
 <BaseLayout
-  title="Muhamad Rafi Fernanda | Full-stack Developer & Software Engineer"
-  description="Full-stack developer building reliable web applications, APIs, and real-time dashboards with TypeScript, Next.js, and PostgreSQL. Open for freelance projects and internships."
+  title="Muhamad Rafi Fernanda | Full-stack Web Developer in Jakarta"
+  description="Full-stack web developer in Jakarta. Open to internships and freelance projects: web apps, dashboards, and websites with TypeScript, Next.js, and Astro."
   showRail={true}
   preloadImage={heroPoster}
 >
@@ -25,9 +25,7 @@ const andalasiaRoute = `${base}work/andalasia/`;
         <p class="hero__eyebrow mono" data-fade>
           <span class="hero__author">Muhamad Rafi Fernanda</span>
           <span class="hero__sep">|</span>
-          <span class="hero__role"
-            >Full-stack Engineer &amp; Systems Builder</span
-          >
+          <span class="hero__role">Full-stack Web Developer</span>
         </p>
 
         <div class="hero__mask" data-hero-mask>
@@ -47,24 +45,24 @@ const andalasiaRoute = `${base}work/andalasia/`;
           <canvas class="hero__canvas" data-hero-canvas aria-hidden="true"
           ></canvas>
           <h1 class="hero__title" data-hero-title>
-            <span class="hero__line"><span>I build web products</span></span>
-            <span class="hero__line"><span>from first schema</span></span>
-            <span class="hero__line"><span>to production launch</span></span>
+            <span class="hero__line"><span>Full-stack web apps,</span></span>
+            <span class="hero__line"><span>built end to end,</span></span>
+            <span class="hero__line"><span>live in production.</span></span>
           </h1>
         </div>
 
         <div class="hero__foot">
           <p class="hero__lede" data-fade>
-            I build full-stack web applications, dashboards, and backend APIs
-            from scratch to production. Available for freelance contracts and
-            engineering roles.
+            IT student and full-stack developer in Jakarta. I'm looking for an
+            internship and taking freelance projects: web apps, dashboards, and
+            business websites.
           </p>
           <div class="hero__actions" data-fade>
             <a class="btn btn--solid" href="#work" data-magnetic
               ><span>Selected work</span></a
             >
             <a class="btn" href="#contact" data-magnetic
-              ><span>Discuss a project</span><span
+              ><span>Get in touch</span><span
                 ><img
                   class="arw"
                   src={`${base}arrow.svg`}
@@ -77,7 +75,7 @@ const andalasiaRoute = `${base}work/andalasia/`;
         </div>
       </div>
       <div class="hero__meta mono" data-fade>
-        <span>Available for work</span>
+        <span>Open to internships &amp; freelance</span>
         <span>Based in Jakarta</span>
         <span class="hero__scroll">Scroll to explore <i></i></span>
       </div>
@@ -214,6 +212,7 @@ const andalasiaRoute = `${base}work/andalasia/`;
               data-pt
               data-hover="View case"
             >
+              <span class="panel__badge mono">In progress</span>
               <img
                 src={`${base}assets/work-codequest.webp`}
                 alt="CodeQuest interface"
@@ -884,26 +883,40 @@ const andalasiaRoute = `${base}work/andalasia/`;
           <span class="word"><span style="--d:560ms">it</span></span>
         </p>
         <div class="about__body">
-          <p data-fade>
-            I'm Muhamad Rafi Fernanda, a web developer and Information
-            Technology student at Cyber University. I serve as President of UKM
-            Coding, following a term as Vice President. Over the past two years,
-            I have chaired campus tech events, spoken at community workshops,
-            and coordinated project teams across different technical tracks.
-          </p>
-          <p data-fade>
-            My hands-on work covers independent freelancing and community
-            software. I build custom websites for businesses, developed the
-            official UKM Coding platform, created CodeQuest for developer
-            challenges, and engineered a WordPress news CMS during my internship
-            at JakartaHitz (MillennialNews Group).
-          </p>
-          <p data-fade>
-            I like working on hard problems and seeing them through to the end.
-            I write code that is clean and easy to read, test everything on real
-            phones, and keep communication clear while building. When I take on
-            a project, I stick with it until it runs properly in production.
-          </p>
+          <div class="about__block" data-fade>
+            <h3 class="about__label mono">Background</h3>
+            <p>
+              IT student at Cyber University in Jakarta. President of UKM
+              Coding, a campus developer community of 60+ members, after a term
+              as Vice President. I have chaired campus tech events and spoken at
+              community workshops.
+            </p>
+          </div>
+          <div class="about__block" data-fade>
+            <h3 class="about__label mono">What I build</h3>
+            <ul class="about__list">
+              <li>
+                Business websites and CMS setups for clients, including
+                Andalasia Creative.
+              </li>
+              <li>
+                Web apps and dashboards, such as AksaraNetra and CodeQuest (in
+                progress).
+              </li>
+              <li>
+                The official UKM Coding platform, and responsive templates for a
+                WordPress news portal during my JakartaHitz internship.
+              </li>
+            </ul>
+          </div>
+          <div class="about__block" data-fade>
+            <h3 class="about__label mono">How I work</h3>
+            <p>
+              Clean, readable code. Tested on real phones. Clear updates while
+              building, and I stay with a project until it runs properly in
+              production.
+            </p>
+          </div>
         </div>
       </div>
     </section>
@@ -925,7 +938,7 @@ const andalasiaRoute = `${base}work/andalasia/`;
                 <span class="row__role">{r.role}</span>
                 <span class="row__org">{r.org}</span>
                 <span
-                  class={`row__tag${r.tag === "Current" ? " row__tag--now" : ""}`}
+                  class={`row__tag${r.year.endsWith("Present") ? " row__tag--now" : ""}`}
                 >
                   {r.tag}
                 </span>
@@ -947,7 +960,8 @@ const andalasiaRoute = `${base}work/andalasia/`;
           <span class="word"><span style="--d:0ms">Stack</span></span>
         </h2>
         <p class="section__note mono" data-fade>
-          Hover a tool to view projects built with it
+          Brighter tools are my core stack. Tap or hover a tool to see where I
+          used it.
         </p>
       </div>
       <div class="stack__wrap">
@@ -967,7 +981,7 @@ const andalasiaRoute = `${base}work/andalasia/`;
           }
         </div>
         <aside class="stack__proof">
-          <h3>Evidence</h3>
+          <h3>Projects</h3>
           <ul class="proof" data-proof>
             {
               PROOF.map((p) => (
@@ -1000,6 +1014,7 @@ const andalasiaRoute = `${base}work/andalasia/`;
                   ) : (
                     <span class="proof__static">
                       <b>{p.name}</b>
+                      {p.note && <span class="proof__note">{p.note}</span>}
                     </span>
                   )}
                 </li>
@@ -1007,7 +1022,7 @@ const andalasiaRoute = `${base}work/andalasia/`;
             }
           </ul>
           <p class="stack__hint" data-stack-hint>
-            {`All tools: ${PROOF.length} projects & platforms`}
+            Select a tool to see the projects that use it
           </p>
         </aside>
       </div>
@@ -1070,8 +1085,8 @@ const andalasiaRoute = `${base}work/andalasia/`;
             </button>
           </div>
           <p class="contact__note" data-fade>
-            Tell me about your project scope and timeline. I usually respond
-            within a few hours
+            Internship or project, tell me a bit about it. I usually reply
+            within a few hours with an honest assessment and next steps.
           </p>
           <div class="contact__socials">
             <a
@@ -1145,6 +1160,7 @@ const andalasiaRoute = `${base}work/andalasia/`;
             type="hidden"
             name="subject"
             value="New Project Inquiry | Portfolio"
+            data-form-subject
           />
           <input type="hidden" name="from_name" value="Portfolio Inquiries" />
           <input
@@ -1188,6 +1204,124 @@ const andalasiaRoute = `${base}work/andalasia/`;
             <span class="field__err" id="f-mail-err">Check the address</span>
           </div>
 
+          <fieldset class="field-group" data-inquiry-group>
+            <legend class="field-group__legend">I'm reaching out about</legend>
+            <div class="pill-group">
+              <div class="pill">
+                <input
+                  id="f-type-intern"
+                  class="pill__input visually-hidden"
+                  type="radio"
+                  name="inquiry_type"
+                  value="Internship"
+                  required
+                  aria-invalid="false"
+                  data-error="f-type-err"
+                />
+                <label class="pill__label" for="f-type-intern">
+                  <svg
+                    class="pill__check"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M3 8.5L6.5 12L13 4.5"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    ></path>
+                  </svg>
+                  <span>Internship</span>
+                </label>
+              </div>
+              <div class="pill">
+                <input
+                  id="f-type-freelance"
+                  class="pill__input visually-hidden"
+                  type="radio"
+                  name="inquiry_type"
+                  value="Freelance project"
+                  required
+                  aria-invalid="false"
+                  data-error="f-type-err"
+                />
+                <label class="pill__label" for="f-type-freelance">
+                  <svg
+                    class="pill__check"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M3 8.5L6.5 12L13 4.5"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    ></path>
+                  </svg>
+                  <span>Freelance project</span>
+                </label>
+              </div>
+              <div class="pill">
+                <input
+                  id="f-type-other"
+                  class="pill__input visually-hidden"
+                  type="radio"
+                  name="inquiry_type"
+                  value="Something else"
+                  required
+                  aria-invalid="false"
+                  data-error="f-type-err"
+                />
+                <label class="pill__label" for="f-type-other">
+                  <svg
+                    class="pill__check"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M3 8.5L6.5 12L13 4.5"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    ></path>
+                  </svg>
+                  <span>Something else</span>
+                </label>
+              </div>
+            </div>
+            <span class="field__err" id="f-type-err">Choose one</span>
+          </fieldset>
+
+          <div class="field field--select" data-freelance-field hidden>
+            <label for="f-timeline">Timeline (optional)</label>
+            <select id="f-timeline" name="timeline" disabled>
+              <option value="Not sure yet">Not sure yet</option>
+              <option value="Within 2 weeks">Within 2 weeks</option>
+              <option value="1 month">1 month</option>
+              <option value="2-3 months">2-3 months</option>
+              <option value="Flexible">Flexible</option>
+            </select>
+            <span class="field__line"></span>
+          </div>
+
+          <div class="field field--select" data-freelance-field hidden>
+            <label for="f-budget">Budget (optional)</label>
+            <select id="f-budget" name="budget" disabled>
+              <option value="Not sure yet">Not sure yet</option>
+              <option value="Under Rp 5 million">Under Rp 5 million</option>
+              <option value="Rp 5-15 million">Rp 5-15 million</option>
+              <option value="Rp 15-50 million">Rp 15-50 million</option>
+              <option value="Above Rp 50 million">Above Rp 50 million</option>
+            </select>
+            <span class="field__line"></span>
+          </div>
+
           <div class="field" data-field>
             <textarea
               id="f-msg"
@@ -1199,7 +1333,7 @@ const andalasiaRoute = `${base}work/andalasia/`;
               aria-invalid="false"
               data-error="f-msg-err"
               data-counter></textarea>
-            <label for="f-msg">What are you building?</label>
+            <label for="f-msg" data-msg-label>What are you building?</label>
             <span class="field__line"></span>
             <div class="field__meta">
               <span class="field__err" id="f-msg-err">Required</span>

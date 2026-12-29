@@ -2,7 +2,7 @@ import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
 import { sound } from './audio';
-import { STACK, PROOF } from '../data/portfolio';
+import { STACK } from '../data/portfolio';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -42,7 +42,7 @@ gsap.registerPlugin(ScrollTrigger);
           el.classList.remove('is-on');
           el.classList.remove('is-dim');
         });
-        if (stackHint) stackHint.textContent = 'All tools: ' + PROOF.length + ' projects & platforms';
+        if (stackHint) stackHint.textContent = 'Select a tool to see the projects that use it';
       } else {
         var t = STACK[i];
         if (!t) return;
@@ -290,6 +290,59 @@ gsap.registerPlugin(ScrollTrigger);
     var sendLabel = $('[data-send-label]', form);
     var ta = $('[data-counter]', form) as HTMLTextAreaElement | null;
     var counter = $('[data-count]', form);
+    var msgLabel = $('[data-msg-label]', form);
+    var subjectInput = $('[data-form-subject]', form) as HTMLInputElement | null;
+    var inquiryGroup = $('[data-inquiry-group]', form) as HTMLFieldSetElement | null;
+    var inquiryRadios = $$('input[name="inquiry_type"]', form) as HTMLInputElement[];
+    var freelanceFields = $$('[data-freelance-field]', form);
+
+    var INQUIRY_META: Record<string, { label: string; subject: string }> = {
+      'Internship': { label: 'Tell me about the role and team', subject: 'New Internship Inquiry | Portfolio' },
+      'Freelance project': { label: 'What are you building?', subject: 'New Project Inquiry | Portfolio' },
+      'Something else': { label: 'How can I help?', subject: 'New Message | Portfolio' }
+    };
+
+    var getSelectedInquiry = function (): string | null {
+      var picked = inquiryRadios.find(function (r) { return r.checked; });
+      return picked ? picked.value : null;
+    };
+
+    var setInquiryError = function (isBad: boolean) {
+      if (inquiryGroup) inquiryGroup.classList.toggle('is-bad', isBad);
+      inquiryRadios.forEach(function (r) {
+        r.setAttribute('aria-invalid', isBad ? 'true' : 'false');
+        var errId = r.dataset.error;
+        if (!errId) return;
+        var ids = (r.getAttribute('aria-describedby') || '')
+          .split(/\s+/)
+          .filter(function (id) { return id && id !== errId; });
+        if (isBad) ids.push(errId);
+        if (ids.length) r.setAttribute('aria-describedby', ids.join(' '));
+        else r.removeAttribute('aria-describedby');
+      });
+    };
+
+    var syncInquiryType = function (value?: string | null) {
+      var picked = value !== undefined ? value : getSelectedInquiry();
+      var isFreelance = picked === 'Freelance project';
+      freelanceFields.forEach(function (wrap) {
+        wrap.hidden = !isFreelance;
+        $$('select, input, textarea', wrap).forEach(function (ctrl) {
+          (ctrl as HTMLSelectElement | HTMLInputElement | HTMLTextAreaElement).disabled = !isFreelance;
+        });
+      });
+      var meta = (picked && INQUIRY_META[picked]) || INQUIRY_META['Freelance project'];
+      if (msgLabel) msgLabel.textContent = meta.label;
+      if (subjectInput) subjectInput.value = meta.subject;
+    };
+
+    inquiryRadios.forEach(function (r) {
+      r.addEventListener('change', function () {
+        setInquiryError(false);
+        syncInquiryType(r.value);
+      });
+    });
+    syncInquiryType();
 
     if (ta && counter) {
       var sync = function () {
@@ -347,6 +400,8 @@ gsap.registerPlugin(ScrollTrigger);
         var input = $('input, textarea', f) as HTMLInputElement | HTMLTextAreaElement | null;
         if (input) setFieldError(f, input, false);
       });
+      setInquiryError(false);
+      setTimeout(function () { syncInquiryType(null); }, 0);
     });
 
     var formMountedAt = Date.now();
@@ -383,8 +438,9 @@ gsap.registerPlugin(ScrollTrigger);
       }
 
       var bad = 0;
-      var firstBad: HTMLInputElement | HTMLTextAreaElement | null = null;
-      $$('[data-field]', form).forEach(function (f) {
+      var firstBad: HTMLElement | null = null;
+      var textFields = $$('[data-field]', form);
+      var validateField = function (f: HTMLElement) {
         var input = $('input, textarea', f) as HTMLInputElement | HTMLTextAreaElement | null;
         if (!input || !input.required) return;
         var ok = validity(input);
@@ -393,13 +449,27 @@ gsap.registerPlugin(ScrollTrigger);
           if (!firstBad) firstBad = input;
           bad++;
         }
-      });
+      };
+
+      var msgField = textFields.find(function (f) { return !!f.querySelector('textarea[name="message"]'); });
+      textFields.forEach(function (f) { if (f !== msgField) validateField(f); });
+
+      if (inquiryRadios.length) {
+        var hasInquiry = !!getSelectedInquiry();
+        setInquiryError(!hasInquiry);
+        if (!hasInquiry) {
+          if (!firstBad) firstBad = inquiryRadios[0];
+          bad++;
+        }
+      }
+
+      if (msgField) validateField(msgField);
       if (bad) {
         if (status) {
           status.textContent = bad + ' field' + (bad > 1 ? 's need' : ' needs') + ' attention';
           status.className = 'cform__status mono is-err';
         }
-        if (firstBad) (firstBad as HTMLInputElement | HTMLTextAreaElement).focus();
+        if (firstBad) (firstBad as HTMLElement).focus();
         return;
       }
 
@@ -482,6 +552,12 @@ gsap.registerPlugin(ScrollTrigger);
     var svcButtons = $$('[data-svc-inquire]');
     svcButtons.forEach(function (btn) {
       btn.addEventListener('click', function () {
+        var freelanceRadio = inquiryRadios.find(function (r) { return r.value === 'Freelance project'; });
+        if (freelanceRadio) {
+          freelanceRadio.checked = true;
+          setInquiryError(false);
+          syncInquiryType('Freelance project');
+        }
         var msg = btn.getAttribute('data-svc-msg');
         if (ta && msg) {
           ta.value = msg;

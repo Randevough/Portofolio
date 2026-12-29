@@ -2,6 +2,7 @@ export interface ProofItem {
   id: string;
   name: string;
   url?: string;
+  note?: string;
 }
 
 export interface StackItem {
@@ -27,7 +28,7 @@ export const PROOF: ProofItem[] = [
   { id: 'andalasia',   name: 'Andalasia Creative', url: 'https://andalasiagroup.com/' },
   { id: 'robonetra',   name: 'Robonetra',          url: 'https://github.com/Randevough/Robonetra' },
   { id: 'jakartahitz', name: 'JakartaHitz',        url: 'https://jakartahitz.com/' },
-  { id: 'pushansiber', name: 'PUSHANSIBER' }
+  { id: 'pushansiber', name: 'PUSHANSIBER',        note: 'Internship, no public link' }
 ];
 
 export const STACK: StackItem[] = [
@@ -56,8 +57,9 @@ export const STACK: StackItem[] = [
   { n: 'Networking',   key: 0, p: ['pushansiber'] }
 ];
 
+// Ongoing roles first by start year, then ended roles descending; same-year rows keep listed order (no months stored).
 export const ROLES: RoleItem[] = [
-  { year: '2025 - Present', role: 'Freelance Web Developer', org: 'Client Projects', tag: 'Current',
+  { year: '2025 - Present', role: 'Freelance Web Developer', org: 'Client Projects', tag: 'Freelance',
     detail: 'Build custom websites and web applications for business clients, including Andalasia Creative. Handle frontend layouts, CMS setup, and live deployments on production servers.' },
   { year: '2024 - Present', role: 'Community Lead & President', org: 'UKM Coding, Cyber University', tag: 'Leadership',
     detail: 'Lead a campus developer community of 60+ members after serving as Vice President in 2024. Plan workshop schedules, manage club project repositories, and guide students building web applications.' },
