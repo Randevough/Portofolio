@@ -1,6 +1,11 @@
 ---
+import { Image } from "astro:assets";
 import BaseLayout from "../layouts/Base.astro";
 import { PROOF, STACK, ROLES } from "../data/portfolio";
+import workCodequest from "../assets/work-codequest.webp";
+import workAksaranetra from "../assets/work-aksaranetra.webp";
+import workUkmcoding from "../assets/work-ukmcoding.webp";
+import workAndalasia from "../assets/work-andalasia.webp";
 
 const base = import.meta.env.BASE_URL;
 const heroPoster = `${base}assets/hero-poster.jpg`;
@@ -17,6 +22,11 @@ const andalasiaRoute = `${base}work/andalasia/`;
   description="Full-stack web developer in Jakarta. Open to internships and freelance projects: web apps, dashboards, and websites with TypeScript, Next.js, and Astro."
   showRail={true}
   preloadImage={heroPoster}
+  ogImage="og-home.png"
+  ogImageWidth={1200}
+  ogImageHeight={630}
+  ogImageType="image/png"
+  ogImageAlt="Muhamad Rafi Fernanda, full-stack web developer in Jakarta. Open to internships and freelance projects."
 >
   <main id="top">
     <!-- ============ 01 HERO ============ -->
@@ -213,18 +223,19 @@ const andalasiaRoute = `${base}work/andalasia/`;
               data-hover="View case"
             >
               <span class="panel__badge mono">In progress</span>
-              <img
-                src={`${base}assets/work-codequest.webp`}
+              <Image
+                src={workCodequest}
                 alt="CodeQuest interface"
-                width="1440"
-                height="900"
-                loading="eager"
-                fetchpriority="high"
+                widths={[480, 768, 1200, 1920]}
+                sizes="(max-width: 820px) calc(100vw - 40px), (max-width: 1180px) 86vw, 760px"
+                loading="lazy"
                 decoding="async"
               />
             </a>
             <div class="panel__body">
-              <span class="panel__index mono">Developer challenge platform</span
+              <span class="panel__index mono"
+                ><span class="panel__count">01 / 04 | </span>Developer challenge
+                platform</span
               >
               <h3 class="panel__title">CodeQuest</h3>
               <p class="panel__desc">
@@ -283,18 +294,19 @@ const andalasiaRoute = `${base}work/andalasia/`;
               data-pt
               data-hover="View case"
             >
-              <img
-                src={`${base}assets/work-aksaranetra.webp`}
+              <Image
+                src={workAksaranetra}
                 alt="AksaraNetra accessibility audit platform"
-                width="1440"
-                height="900"
+                widths={[480, 768, 1200, 1600]}
+                sizes="(max-width: 820px) calc(100vw - 40px), (max-width: 1180px) 86vw, 760px"
                 loading="lazy"
                 decoding="async"
               />
             </a>
             <div class="panel__body">
               <span class="panel__index mono"
-                >Automated accessibility engine</span
+                ><span class="panel__count">02 / 04 | </span>Automated
+                accessibility engine</span
               >
               <h3 class="panel__title">AksaraNetra</h3>
               <p class="panel__desc">
@@ -354,17 +366,19 @@ const andalasiaRoute = `${base}work/andalasia/`;
               data-pt
               data-hover="View case"
             >
-              <img
-                src={`${base}assets/work-ukmcoding.webp`}
+              <Image
+                src={workUkmcoding}
                 alt="UKM Coding community platform"
-                width="1440"
-                height="900"
+                widths={[480, 768, 1200, 1600]}
+                sizes="(max-width: 820px) calc(100vw - 40px), (max-width: 1180px) 86vw, 760px"
                 loading="lazy"
                 decoding="async"
               />
             </a>
             <div class="panel__body">
-              <span class="panel__index mono">Editorial platform &amp; CMS</span
+              <span class="panel__index mono"
+                ><span class="panel__count">03 / 04 | </span>Editorial platform
+                &amp; CMS</span
               >
               <h3 class="panel__title">UKM Coding</h3>
               <p class="panel__desc">
@@ -424,17 +438,20 @@ const andalasiaRoute = `${base}work/andalasia/`;
               data-pt
               data-hover="View case"
             >
-              <img
-                src={`${base}assets/work-andalasia.webp`}
+              <Image
+                src={workAndalasia}
                 alt="Andalasia Creative production website"
-                width="1440"
-                height="900"
+                widths={[480, 768, 1200, 1600]}
+                sizes="(max-width: 820px) calc(100vw - 40px), (max-width: 1180px) 86vw, 760px"
                 loading="lazy"
                 decoding="async"
               />
             </a>
             <div class="panel__body">
-              <span class="panel__index mono">Commercial agency website</span>
+              <span class="panel__index mono"
+                ><span class="panel__count">04 / 04 | </span>Commercial agency
+                website</span
+              >
               <h3 class="panel__title">Andalasia Creative</h3>
               <p class="panel__desc">
                 Commercial website for a creative production house and event

@@ -981,21 +981,28 @@ gsap.registerPlugin(ScrollTrigger);
     var panels = $$('.panel', track || document);
     var workSection = pin ? (pin.closest('.work') || pin) : null;
 
+    var focusHandlers: Array<{ el: HTMLElement; fn: () => void }> = [];
     if (pin && track && panels.length) {
       var run = function () { return Math.max(1, (track as HTMLElement).scrollWidth - window.innerWidth); };
 
       gsap.set(bar, { scaleX: 0, transformOrigin: 'left center' });
 
-      gsap.to(track, {
+      var workTween = gsap.to(track, {
         x: function () { return -run(); },
         ease: 'none',
         scrollTrigger: {
           trigger: workSection,
           start: 'top top',
-          end: function () { return '+=' + run(); },
+          end: function () { return '+=' + Math.max(1, Math.round(run() / 1.75)); },
           pin: workSection,
           pinSpacing: true,
           scrub: true,
+          snap: {
+            snapTo: panels.length > 1 ? 1 / (panels.length - 1) : 1,
+            duration: { min: 0.25, max: 0.6 },
+            delay: 0.08,
+            ease: 'power2.inOut'
+          },
           invalidateOnRefresh: true,
           onUpdate: function (self: any) {
             var p = self.progress;
@@ -1007,6 +1014,24 @@ gsap.registerPlugin(ScrollTrigger);
           }
         }
       });
+
+      var workST = workTween.scrollTrigger;
+      if (workST && panels.length > 1) {
+        panels.forEach(function (panel, idx) {
+          var onFocusIn = function () {
+            if (!workST) return;
+            var rect = panel.getBoundingClientRect();
+            var visible = rect.left >= 0 && rect.right <= window.innerWidth;
+            var inBand = workST.isActive || (window.scrollY >= workST.start - 20 && window.scrollY <= workST.end + 20);
+            if (visible && inBand) return;
+            var targetY = workST.start + (idx / (panels.length - 1)) * (workST.end - workST.start);
+            if (lenis) lenis.scrollTo(targetY, { duration: 0.45 });
+            else window.scrollTo({ top: targetY, behavior: 'smooth' });
+          };
+          panel.addEventListener('focusin', onFocusIn);
+          focusHandlers.push({ el: panel, fn: onFocusIn });
+        });
+      }
     }
 
     var skewEls = $$('[data-skew]');
@@ -1032,6 +1057,7 @@ gsap.registerPlugin(ScrollTrigger);
     }
 
     return function () {
+      focusHandlers.forEach(function (h) { h.el.removeEventListener('focusin', h.fn); });
       if (sizeFooter) window.removeEventListener('resize', sizeFooter);
       html.classList.remove('footreveal');
       if (track) gsap.set(track, { clearProps: 'transform' });

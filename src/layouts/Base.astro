@@ -14,6 +14,10 @@ interface Props {
   showRail?: boolean;
   preloadImage?: string;
   ogImage?: string;
+  ogImageWidth?: number;
+  ogImageHeight?: number;
+  ogImageType?: string;
+  ogImageAlt?: string;
 }
 
 const {
@@ -24,11 +28,19 @@ const {
   showRail = false,
   preloadImage,
   ogImage,
+  ogImageWidth,
+  ogImageHeight,
+  ogImageType,
+  ogImageAlt,
 } = Astro.props;
 
 const siteUrl = Astro.site ? Astro.site.toString().replace(/\/$/, '') : 'https://rafifernanda.site';
 const canonicalURL = new URL(Astro.url.pathname, Astro.site || 'https://rafifernanda.site');
-const socialImageURL = new URL(ogImage || 'web-app-manifest-512x512.png', Astro.site || 'https://rafifernanda.site');
+const resolvedOgImage = ogImage || 'og-home.png';
+const socialImageURL = new URL(resolvedOgImage, Astro.site || 'https://rafifernanda.site');
+const resolvedOgWidth = ogImageWidth ?? 1200;
+const resolvedOgHeight = ogImageHeight ?? 630;
+const resolvedOgType = ogImageType || (resolvedOgImage.endsWith('.webp') ? 'image/webp' : 'image/png');
 
 const schemaData = {
   '@context': 'https://schema.org',
@@ -145,18 +157,20 @@ const schemaData = {
 <meta property="og:title" content={title}>
 <meta property="og:description" content={description}>
 <meta property="og:image" content={socialImageURL}>
-<meta property="og:image:width" content={ogImage ? '1280' : '512'}>
-<meta property="og:image:height" content={ogImage ? '720' : '512'}>
-<meta property="og:image:type" content={ogImage ? 'image/webp' : 'image/png'}>
+<meta property="og:image:width" content={String(resolvedOgWidth)}>
+<meta property="og:image:height" content={String(resolvedOgHeight)}>
+<meta property="og:image:type" content={resolvedOgType}>
+{ogImageAlt && <meta property="og:image:alt" content={ogImageAlt}>}
 <meta property="og:site_name" content="Muhamad Rafi Fernanda">
 <meta property="og:locale" content="en_US">
 
 <!-- Twitter Card -->
-<meta name="twitter:card" content={isCaseStudy ? 'summary_large_image' : 'summary'}>
+<meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:url" content={canonicalURL}>
 <meta name="twitter:title" content={title}>
 <meta name="twitter:description" content={description}>
 <meta name="twitter:image" content={socialImageURL}>
+{ogImageAlt && <meta name="twitter:image:alt" content={ogImageAlt}>}
 
 <!-- Favicon & Touch Icons -->
 <link rel="icon" type="image/png" href="/favicon-96x96.png" sizes="96x96">

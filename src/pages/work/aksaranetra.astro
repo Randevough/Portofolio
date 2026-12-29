@@ -1,14 +1,21 @@
 ---
+import { Image, getImage } from 'astro:assets';
 import BaseLayout from '../../layouts/Base.astro';
+import workAksaranetra from '../../assets/work-aksaranetra.webp';
 
 const base = import.meta.env.BASE_URL;
+const ogAsset = await getImage({ src: workAksaranetra, width: 1280, height: 720, fit: 'cover', format: 'webp' });
 ---
 
 <BaseLayout
   title="AksaraNetra | Case study | Muhamad Rafi Fernanda"
   description="How I engineered AksaraNetra, an automated accessibility audit engine and reader for Indonesian public websites."
   isCaseStudy={true}
-  ogImage="assets/work-aksaranetra.webp"
+  ogImage={ogAsset.src}
+  ogImageWidth={1280}
+  ogImageHeight={720}
+  ogImageType="image/webp"
+  ogImageAlt="AksaraNetra accessibility audit dashboard"
 >
   <main id="top">
     <section class="cs">
@@ -23,7 +30,7 @@ const base = import.meta.env.BASE_URL;
         <div data-fade style="--d:210ms"><span>Status</span><a href="https://aksaranetra.vercel.app/" target="_blank" rel="noopener noreferrer" style="color:var(--accent-text);">Live demo <img class="arw" src={`${base}arrow.svg`} alt="" aria-hidden="true" /></a></div>
       </div>
 
-      <div class="cs__hero" data-fade><img src={`${base}assets/work-aksaranetra.webp`} alt="AksaraNetra accessibility audit dashboard" width="2848" height="1610" loading="eager" fetchpriority="high" decoding="async"></div>
+      <div class="cs__hero" data-fade><Image src={workAksaranetra} alt="AksaraNetra accessibility audit dashboard" widths={[640, 1024, 1440, 1920]} sizes="(max-width: 1180px) calc(100vw - 40px), 1180px" loading="eager" fetchpriority="high" decoding="async" /></div>
     </section>
 
     <section class="cs__body">

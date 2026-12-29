@@ -1,14 +1,21 @@
 ---
+import { Image, getImage } from 'astro:assets';
 import BaseLayout from '../../layouts/Base.astro';
+import workCodequest from '../../assets/work-codequest.webp';
 
 const base = import.meta.env.BASE_URL;
+const ogAsset = await getImage({ src: workCodequest, width: 1280, height: 720, fit: 'cover', format: 'webp' });
 ---
 
 <BaseLayout
   title="CodeQuest | Case study | Muhamad Rafi Fernanda"
   description="How I am building CodeQuest, a developer challenge and task board for a campus coding community."
   isCaseStudy={true}
-  ogImage="assets/work-codequest.webp"
+  ogImage={ogAsset.src}
+  ogImageWidth={1280}
+  ogImageHeight={720}
+  ogImageType="image/webp"
+  ogImageAlt="CodeQuest interface overview"
 >
   <main id="top">
     <section class="cs">
@@ -23,7 +30,7 @@ const base = import.meta.env.BASE_URL;
         <div data-fade style="--d:210ms"><span>Status</span><p class="cs__status-row">In progress <a href="https://github.com/Randevough/CodeQuest" target="_blank" rel="noopener noreferrer" class="cs__status-link">Repo <img class="arw" src={`${base}arrow.svg`} alt="" aria-hidden="true" /></a></p></div>
       </div>
 
-      <div class="cs__hero" data-fade><img src={`${base}assets/work-codequest.webp`} alt="CodeQuest interface overview" width="1920" height="960" loading="eager" fetchpriority="high" decoding="async"></div>
+      <div class="cs__hero" data-fade><Image src={workCodequest} alt="CodeQuest interface overview" widths={[640, 1024, 1440, 1920]} sizes="(max-width: 1180px) calc(100vw - 40px), 1180px" loading="eager" fetchpriority="high" decoding="async" /></div>
     </section>
 
     <section class="cs__body">
