@@ -126,6 +126,8 @@ gsap.registerPlugin(ScrollTrigger);
 
   function showAll() {
     revealTargets.forEach(function (el) { el.classList.add('is-in'); });
+    var t = $('[data-hero-title]');
+    if (t) t.classList.add('is-in');
   }
 
   if (!MOTION || !('IntersectionObserver' in window)) {
@@ -144,6 +146,27 @@ gsap.registerPlugin(ScrollTrigger);
       if (el.closest('.hero')) return;
       io.observe(el);
     });
+  }
+
+  var heroTitle = $('[data-hero-title]');
+  var heroWillIntro = MOTION && html.classList.contains('hero-intro') && !!$('[data-hero-domain]');
+
+  if (heroTitle) {
+    $$('.hero__line > span', heroTitle).forEach(function (s, i) {
+      s.style.setProperty('--d', (i * 95) + 'ms');
+    });
+  }
+
+  function startHero() {
+    if (heroTitle) heroTitle.classList.add('is-in');
+    $$('.hero [data-fade]').forEach(function (el, i) {
+      el.style.setProperty('--d', (150 + i * 90) + 'ms');
+      el.classList.add('is-in');
+    });
+  }
+
+  if (!heroWillIntro) {
+    startHero();
   }
 
   var spot = $('[data-spot]');
@@ -818,39 +841,112 @@ gsap.registerPlugin(ScrollTrigger);
     }
   }
 
-  var heroRoot = $('[data-hero]');
-  var heroName = $('[data-hero-name]');
-  var heroVisual = $('[data-hero-visual]');
-  var heroRafi = $('[data-hero-rafi]');
-  var heroFernanda = $('[data-hero-fernanda]');
-  var heroChars = heroFernanda ? $$('[data-hero-ch]', heroFernanda) : [];
-  var heroIStem = $('[data-hero-i-stem]');
-  var heroBaseline = $('[data-hero-baseline]');
-  var heroSite = $('[data-hero-site]');
-  var heroDot = $('[data-hero-dot]');
-  var heroAside = $('[data-hero-aside]');
-  var heroMeta = $('[data-hero-meta]');
+  var heroMask = $('[data-hero-mask]') as HTMLElement | null;
+  var heroVideo = $('[data-hero-video]') as HTMLVideoElement | null;
+  var heroCanvas = $('[data-hero-canvas]') as HTMLCanvasElement | null;
+  var heroIntroCanvas = $('[data-hero-intro-canvas]') as HTMLCanvasElement | null;
+  var heroTitleEl = $('[data-hero-title]') as HTMLElement | null;
+  var heroDomain = $('[data-hero-domain]') as HTMLElement | null;
+  var heroDomainLeft = $('[data-hero-domain-left]') as HTMLElement | null;
+  var heroDomainDot = $('[data-hero-domain-dot]') as HTMLElement | null;
+  var heroDomainRight = $('[data-hero-domain-right]') as HTMLElement | null;
+  var heroFadeEls = $$('.hero [data-fade]');
 
-  if (heroRoot && heroName && heroVisual && heroRafi && heroFernanda && heroIStem && heroBaseline && heroSite && heroDot && heroAside && heroMeta) {
-    const hName = heroName;
-    const hVisual = heroVisual;
-    const hRafi = heroRafi;
-    const hFernanda = heroFernanda;
-    const hIStem = heroIStem;
-    const hBaseline = heroBaseline;
-    const hSite = heroSite;
-    const hDot = heroDot;
-    const hAside = heroAside;
-    const hMeta = heroMeta;
-    const hChars = heroChars;
-    var INTRO_SEEN_KEY = 'rv_hero_intro_done';
-    var DOT_CENTER_X_RATIO = 0.49;
-    var DOT_CENTER_Y_EM = 0.695;
-    var DOT_SIZE_EM = 0.16;
-    var PERIOD_ADVANCE_EM = 0.24;
+  if (heroMask && heroVideo && heroCanvas && heroTitleEl && MOTION) {
+    const maskEl = heroMask;
+    const videoEl = heroVideo;
+    const canvasEl = heroCanvas;
+    const introCanvasEl = heroIntroCanvas;
+    const titleEl = heroTitleEl;
+    const ctx = canvasEl.getContext('2d', { alpha: true });
+    const introCtx = introCanvasEl ? introCanvasEl.getContext('2d', { alpha: true }) : null;
+    const lineSpans = Array.from(titleEl.querySelectorAll('.hero__line > span')) as HTMLElement[];
+    const INTRO_SEEN_KEY = 'rv_hero_intro_done';
+    const T_OPEN = 0.40;
+    const T_SWEEP_END = 1.20;
+    const T_SHRINK_END = 1.34;
+    const T_HOLD_END = 1.40;
+    const T_END = 1.60;
+
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var isCanvasReady = false;
     var isIntroRunning = false;
+    var isIntroDone = !heroWillIntro || !introCanvasEl || !introCtx || !heroDomain || !heroDomainLeft || !heroDomainDot || !heroDomainRight;
+    var isAnimDone = isIntroDone ? false : true;
+    var heroStartTime = 0;
+    var maskOriginX = 0;
+    var maskOriginY = 0;
+    var maskW = 0;
+    var maskH = 0;
     var activeIntroTl: gsap.core.Timeline | null = null;
-    var activeHopTl: gsap.core.Timeline | null = null;
+    var introTime = 0;
+    var isHeroActive = true;
+    var rafId = 0;
+
+    var textCanvas = document.createElement('canvas');
+    var textCtx = textCanvas.getContext('2d', { alpha: true });
+
+    interface TextSpanCache {
+      text: string;
+      font: string;
+      letterSpacing?: string;
+      align: CanvasTextAlign;
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+      delay: number;
+    }
+
+    interface DotGlyphMetrics {
+      centerXOffset: number;
+      centerYOffset: number;
+      radius: number;
+    }
+
+    interface DomainTextMetrics {
+      font: string;
+      letterSpacing?: string;
+      leftText: string;
+      leftX: number;
+      rightText: string;
+      rightX: number;
+      baselineY: number;
+    }
+
+    interface IntroGeometry {
+      startX: number;
+      startY: number;
+      startR: number;
+      endX: number;
+      endY: number;
+      endR: number;
+      peekR: number;
+      sweepR: number;
+      c1x: number;
+      c1y: number;
+      c2x: number;
+      c2y: number;
+      maxDist: number;
+      rimW: number;
+      domain: DomainTextMetrics;
+    }
+
+    var textCache: TextSpanCache[] = [];
+    var introGeom: IntroGeometry | null = null;
+
+    var clamp01 = function (v: number): number { return v < 0 ? 0 : v > 1 ? 1 : v; };
+    var lerp = function (a: number, b: number, u: number): number { return a + (b - a) * u; };
+    var easeOutCubic = function (u: number): number { return 1 - Math.pow(1 - u, 3); };
+    var easeInOutCubic = function (u: number): number {
+      return u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+    };
+    var easeInOutSine = function (u: number): number { return -(Math.cos(Math.PI * u) - 1) / 2; };
+
+    var cubicBezier = function (p0: number, p1: number, p2: number, p3: number, u: number): number {
+      var m = 1 - u;
+      return m * m * m * p0 + 3 * m * m * u * p1 + 3 * m * u * u * p2 + u * u * u * p3;
+    };
 
     var markIntroSeen = function () {
       try {
@@ -858,48 +954,537 @@ gsap.registerPlugin(ScrollTrigger);
       } catch (err) {}
     };
 
-    interface DotMetrics {
-      fontSize: number;
-      dotSize: number;
-      targetX: number;
-      targetY: number;
-      baselineY: number;
-    }
-
-    var measureDotMetrics = function (): DotMetrics {
-      var fontSize = parseFloat(window.getComputedStyle(hName).fontSize) || 120;
-      var nvRect = hVisual.getBoundingClientRect();
-      var stemRect = hIStem.getBoundingClientRect();
-      var baseRect = hBaseline.getBoundingClientRect();
-      var dotSize = fontSize * DOT_SIZE_EM;
-      var baselineY = baseRect.bottom - nvRect.top;
-      return {
-        fontSize: fontSize,
-        dotSize: dotSize,
-        targetX: stemRect.left - nvRect.left + stemRect.width * DOT_CENTER_X_RATIO,
-        targetY: baselineY - fontSize * DOT_CENTER_Y_EM,
-        baselineY: baselineY
-      };
-    };
-
-    var syncDotToSlot = function (): DotMetrics {
-      var m = measureDotMetrics();
-      hVisual.style.setProperty('--dot-x', m.targetX.toFixed(2) + 'px');
-      hVisual.style.setProperty('--dot-y', m.targetY.toFixed(2) + 'px');
-      hVisual.style.setProperty('--dot-size', m.dotSize.toFixed(2) + 'px');
-      var stemOriginY = Math.max(0, m.baselineY - (hIStem.getBoundingClientRect().top - hVisual.getBoundingClientRect().top));
-      hIStem.style.transformOrigin = '50% ' + stemOriginY.toFixed(1) + 'px';
-      return m;
-    };
-
     var setHeroFinalClasses = function () {
       html.classList.remove('hero-intro', 'hero-intro-playing');
       html.classList.add('hero-intro-done');
+      maskEl.classList.remove('is-intro-playing');
     };
 
-    var clearIntroStyles = function () {
-      gsap.set([hRafi, hFernanda, hSite, hDot, hIStem, hAside, hMeta], { clearProps: 'transform,opacity,visibility' });
-      if (hChars.length) gsap.set(hChars, { clearProps: 'transform' });
+    var posterImg: HTMLImageElement | null = null;
+    var posterUrl = videoEl.getAttribute('poster') || videoEl.poster;
+    if (posterUrl) {
+      posterImg = new Image();
+      posterImg.src = posterUrl;
+    }
+
+    // Match CSS var(--ease) cubic-bezier(.22, 1, .36, 1).
+    var easeOutStudio = function (p: number): number {
+      if (p <= 0) return 0;
+      if (p >= 1) return 1;
+      var t = p;
+      for (var k = 0; k < 5; k++) {
+        var xt = 3 * 0.22 * (1 - t) * (1 - t) * t + 3 * 0.36 * (1 - t) * t * t + t * t * t;
+        var dxt = 3 * 0.22 * (1 - t) * (1 - 3 * t) + 3 * 0.36 * t * (2 - 3 * t) + 3 * t * t;
+        if (Math.abs(dxt) < 1e-5) break;
+        t -= (xt - p) / dxt;
+        t = Math.max(0, Math.min(1, t));
+      }
+      return 1 - Math.pow(1 - t, 3);
+    };
+
+    var measureDotGlyph = function (font: string, fontSize: number): DotGlyphMetrics {
+      var scratch = document.createElement('canvas');
+      var size = Math.max(64, Math.ceil(fontSize * 1.4));
+      scratch.width = size;
+      scratch.height = size;
+      var sctx = scratch.getContext('2d');
+      if (!sctx) {
+        return { centerXOffset: 0, centerYOffset: fontSize * 0.72, radius: Math.max(3, fontSize * 0.08) };
+      }
+      sctx.clearRect(0, 0, size, size);
+      sctx.font = font;
+      sctx.textBaseline = 'top';
+      sctx.textAlign = 'left';
+      sctx.fillStyle = '#fff';
+      var pad = 4;
+      sctx.fillText('.', pad, pad);
+      var w = sctx.measureText('.').width;
+      var data = sctx.getImageData(0, 0, size, size).data;
+      var minX = size, minY = size, maxX = -1, maxY = -1;
+      for (var y = 0; y < size; y++) {
+        for (var x = 0; x < size; x++) {
+          if (data[(y * size + x) * 4 + 3] > 24) {
+            if (x < minX) minX = x;
+            if (y < minY) minY = y;
+            if (x > maxX) maxX = x;
+            if (y > maxY) maxY = y;
+          }
+        }
+      }
+      if (maxX < minX || maxY < minY) {
+        return { centerXOffset: w * 0.5, centerYOffset: fontSize * 0.72, radius: Math.max(3, fontSize * 0.08) };
+      }
+      var inkW = maxX - minX + 1;
+      var inkH = maxY - minY + 1;
+      return {
+        centerXOffset: (minX + maxX + 1) * 0.5 - pad,
+        centerYOffset: (minY + maxY + 1) * 0.5 - pad,
+        radius: Math.max(2.5, (inkW + inkH) * 0.25)
+      };
+    };
+
+    var measureDomainBaseline = function (font: string, fontSize: number, spanRect: DOMRect, maskTop: number): number {
+      var scratch = document.createElement('canvas');
+      var sctx = scratch.getContext('2d');
+      if (sctx) {
+        sctx.font = font;
+        var m = sctx.measureText('Mg');
+        if (typeof m.fontBoundingBoxAscent === 'number' && typeof m.fontBoundingBoxDescent === 'number') {
+          var halfLeading = (fontSize - (m.fontBoundingBoxAscent + m.fontBoundingBoxDescent)) * 0.5;
+          return (spanRect.top - maskTop) + halfLeading + m.fontBoundingBoxAscent;
+        }
+      }
+      return (spanRect.top - maskTop) + fontSize * 0.8;
+    };
+
+    var updateMetrics = function () {
+      var maskRect = maskEl.getBoundingClientRect();
+      maskOriginX = maskRect.left;
+      maskOriginY = maskRect.top;
+      maskW = maskRect.width;
+      maskH = maskRect.height;
+      var isCenter = window.getComputedStyle(titleEl).textAlign === 'center';
+      textCache = lineSpans.map(function (span, i) {
+        var box = span.parentElement || span;
+        var boxRect = box.getBoundingClientRect();
+        var style = window.getComputedStyle(span);
+        var x = isCenter ? (boxRect.left - maskRect.left + boxRect.width / 2) : (boxRect.left - maskRect.left);
+        return {
+          text: span.textContent || '',
+          font: style.fontWeight + ' ' + style.fontSize + ' ' + style.fontFamily,
+          letterSpacing: ('letterSpacing' in style) ? (style as unknown as { letterSpacing: string }).letterSpacing : undefined,
+          align: (isCenter ? 'center' : 'left') as CanvasTextAlign,
+          x: x,
+          y: boxRect.top - maskRect.top,
+          width: boxRect.width,
+          height: boxRect.height,
+          delay: i * 95
+        };
+      });
+    };
+
+    var measureIntroGeometry = function (): IntroGeometry | null {
+      if (!introCtx || !heroDomain || !heroDomainLeft || !heroDomainDot || !heroDomainRight || textCache.length < 3) return null;
+      var maskRect = maskEl.getBoundingClientRect();
+      var leftRect = heroDomainLeft.getBoundingClientRect();
+      var dotRect = heroDomainDot.getBoundingClientRect();
+      var rightRect = heroDomainRight.getBoundingClientRect();
+      var domainStyle = window.getComputedStyle(heroDomain);
+      var domainFontSize = parseFloat(domainStyle.fontSize) || 32;
+      var domainFont = domainStyle.fontWeight + ' ' + domainStyle.fontSize + ' ' + domainStyle.fontFamily;
+      var domainLetterSpacing = ('letterSpacing' in domainStyle) ? (domainStyle as unknown as { letterSpacing: string }).letterSpacing : undefined;
+      var domainDotInk = measureDotGlyph(domainFont, domainFontSize);
+      var startX = dotRect.left - maskRect.left + domainDotInk.centerXOffset;
+      var startY = dotRect.top - maskRect.top + domainDotInk.centerYOffset;
+      var startR = domainDotInk.radius;
+      var baselineY = measureDomainBaseline(domainFont, domainFontSize, leftRect, maskRect.top);
+
+      var line0 = textCache[0];
+      var line1 = textCache[1];
+      var line2 = textCache[2];
+      introCtx.save();
+      introCtx.font = line2.font;
+      if (line2.letterSpacing && 'letterSpacing' in introCtx) {
+        (introCtx as unknown as { letterSpacing: string }).letterSpacing = line2.letterSpacing;
+      }
+      var fullText = line2.text;
+      var baseText = fullText.endsWith('.') ? fullText.slice(0, -1) : fullText;
+      var fullW = introCtx.measureText(fullText).width;
+      var baseW = introCtx.measureText(baseText).width;
+      introCtx.restore();
+
+      var titleFontSize = parseFloat(window.getComputedStyle(titleEl).fontSize) || 64;
+      var endDotInk = measureDotGlyph(line2.font, titleFontSize);
+      var line2Left = line2.align === 'center' ? (line2.x - fullW * 0.5) : line2.x;
+      var endX = line2Left + baseW + endDotInk.centerXOffset;
+      var endY = line2.y + endDotInk.centerYOffset;
+      var endR = endDotInk.radius;
+
+      var isNarrow = window.innerWidth <= 820;
+      var peekR = isNarrow ? Math.min(54, Math.max(36, maskH * 0.34)) : Math.min(126, Math.max(76, maskH * 0.30));
+      var sweepR = peekR * 1.18;
+
+      var line0Left = line0.align === 'center' ? (maskW - line0.width) * 0.5 : line0.x;
+      var line1Left = line1.align === 'center' ? (maskW - line1.width) * 0.5 : line1.x;
+      var c1x = isNarrow ? (line0Left - maskW * 0.04) : (line0Left - maskW * 0.06);
+      var c1y = line0.y + line0.height * 0.16;
+      var c2x = line1Left + line1.width * (isNarrow ? 0.36 : 0.28);
+      var c2y = line1.y + line1.height * 0.62;
+
+      var d1 = Math.hypot(endX, endY);
+      var d2 = Math.hypot(maskW - endX, endY);
+      var d3 = Math.hypot(endX, maskH - endY);
+      var d4 = Math.hypot(maskW - endX, maskH - endY);
+      var maxDist = Math.max(d1, d2, d3, d4);
+
+      return {
+        startX: startX,
+        startY: startY,
+        startR: startR,
+        endX: endX,
+        endY: endY,
+        endR: endR,
+        peekR: peekR,
+        sweepR: sweepR,
+        c1x: c1x,
+        c1y: c1y,
+        c2x: c2x,
+        c2y: c2y,
+        maxDist: maxDist,
+        rimW: isNarrow ? 1.5 : 2,
+        domain: {
+          font: domainFont,
+          letterSpacing: domainLetterSpacing,
+          leftText: heroDomainLeft.textContent || 'rafifernanda',
+          leftX: leftRect.left - maskRect.left,
+          rightText: heroDomainRight.textContent || 'site',
+          rightX: rightRect.left - maskRect.left,
+          baselineY: baselineY
+        }
+      };
+    };
+
+    var syncCanvasDimensions = function () {
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      var rect = maskEl.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return;
+
+      canvasEl.width = Math.round(rect.width * dpr);
+      canvasEl.height = Math.round(rect.height * dpr);
+      canvasEl.style.width = rect.width + 'px';
+      canvasEl.style.height = rect.height + 'px';
+
+      if (isIntroRunning && introCanvasEl && textCtx) {
+        var vw = window.innerWidth;
+        var vh = window.innerHeight;
+        introCanvasEl.width = Math.round(vw * dpr);
+        introCanvasEl.height = Math.round(vh * dpr);
+        introCanvasEl.style.width = vw + 'px';
+        introCanvasEl.style.height = vh + 'px';
+        textCanvas.width = Math.round(rect.width * dpr);
+        textCanvas.height = Math.round(rect.height * dpr);
+      }
+      updateMetrics();
+    };
+
+    var getMediaSource = function (): { source: CanvasImageSource | null; w: number; h: number } {
+      var hasVideo = videoEl.readyState >= 2;
+      var hasPoster = !!(posterImg && posterImg.complete && posterImg.naturalWidth > 0);
+      if (hasVideo) {
+        return { source: videoEl, w: videoEl.videoWidth || 16, h: videoEl.videoHeight || 9 };
+      }
+      if (hasPoster && posterImg) {
+        return { source: posterImg, w: posterImg.naturalWidth || 16, h: posterImg.naturalHeight || 9 };
+      }
+      return { source: null, w: 16, h: 9 };
+    };
+
+    var drawCoverMedia = function (target: CanvasRenderingContext2D, cWidth: number, cHeight: number, source: CanvasImageSource, vw: number, vh: number) {
+      var videoRatio = vw / vh;
+      var canvasRatio = cWidth / cHeight;
+      var drawW: number, drawH: number, drawX: number, drawY: number;
+
+      if (canvasRatio > videoRatio) {
+        drawW = cWidth * 1.1;
+        drawH = drawW / videoRatio;
+        drawX = (cWidth - drawW) / 2;
+        drawY = (cHeight - drawH) / 2;
+      } else {
+        drawH = cHeight * 1.1;
+        drawW = drawH * videoRatio;
+        var isMobile = window.innerWidth <= 820;
+        drawX = (cWidth - drawW) * (isMobile ? 0.5 : 0.38);
+        drawY = (cHeight - drawH) / 2;
+      }
+      target.drawImage(source, drawX, drawY, drawW, drawH);
+    };
+
+    var drawHeadlineText = function (target: CanvasRenderingContext2D, fill: string, animElapsed: number | null) {
+      for (var i = 0; i < textCache.length; i++) {
+        var item = textCache[i];
+        var currentY = item.y;
+        if (animElapsed !== null) {
+          var elapsed = animElapsed - item.delay;
+          if (elapsed < 0) continue;
+          var p = Math.min(1, elapsed / 1050);
+          var eased = easeOutStudio(p);
+          currentY = item.y + (1 - eased) * (item.height * 1.1);
+        }
+        target.save();
+        target.beginPath();
+        if (item.align === 'center') {
+          target.rect(0, item.y, maskW, item.height + 2);
+        } else {
+          target.rect(item.x, item.y, item.width, item.height + 2);
+        }
+        target.clip();
+        target.font = item.font;
+        target.fillStyle = fill;
+        target.textBaseline = 'top';
+        target.textAlign = item.align;
+        if (item.letterSpacing && 'letterSpacing' in target) {
+          (target as unknown as { letterSpacing: string }).letterSpacing = item.letterSpacing;
+        }
+        target.fillText(item.text, item.x, currentY);
+        target.restore();
+      }
+    };
+
+    var drawDomainText = function (target: CanvasRenderingContext2D, d: DomainTextMetrics, fill: string) {
+      target.save();
+      target.font = d.font;
+      target.textBaseline = 'alphabetic';
+      target.textAlign = 'left';
+      target.fillStyle = fill;
+      if (d.letterSpacing && 'letterSpacing' in target) {
+        (target as unknown as { letterSpacing: string }).letterSpacing = d.letterSpacing;
+      }
+      target.fillText(d.leftText, d.leftX, d.baselineY);
+      target.fillText(d.rightText, d.rightX, d.baselineY);
+      target.restore();
+    };
+
+    var drawIntroFrame = function (context: CanvasRenderingContext2D, t: number) {
+      var g = introGeom;
+      if (!g || !textCtx || maskW === 0 || maskH === 0) return;
+
+      var media = getMediaSource();
+      var cx = g.startX;
+      var cy = g.startY;
+      var r = g.startR;
+      var peepAlpha = 0;
+      var orangeFillAlpha = 1;
+      var rimAlpha = 0;
+      var ghostAlpha = 0;
+      var maskRevealAlpha = 0;
+      var maskCircleR = g.peekR;
+      var maskCircleX = g.startX;
+      var maskCircleY = g.startY;
+      var softMask = true;
+      var isBloom = false;
+
+      if (t <= T_OPEN) {
+        var uo = clamp01(t / T_OPEN);
+        r = lerp(g.startR, g.peekR, easeOutCubic(Math.min(1, uo * 1.12)));
+        peepAlpha = clamp01((t - 0.04) / 0.20);
+        orangeFillAlpha = 1 - clamp01((t - 0.04) / 0.20);
+        rimAlpha = clamp01(t / 0.06);
+        ghostAlpha = clamp01((t - 0.36) / 0.16) * 0.14;
+        maskRevealAlpha = clamp01((t - 0.36) / 0.16);
+        maskCircleX = cx;
+        maskCircleY = cy;
+        maskCircleR = r * 1.05;
+      } else if (t <= T_SWEEP_END) {
+        var us = clamp01((t - T_OPEN) / (T_SWEEP_END - T_OPEN));
+        var ue = easeInOutSine(us);
+        cx = cubicBezier(g.startX, g.c1x, g.c2x, g.endX, ue);
+        cy = cubicBezier(g.startY, g.c1y, g.c2y, g.endY, ue);
+        r = g.peekR + (g.sweepR - g.peekR) * Math.sin(us * Math.PI);
+        peepAlpha = 1 - clamp01((t - T_OPEN) / 0.14);
+        orangeFillAlpha = 0;
+        rimAlpha = 1;
+        ghostAlpha = lerp(0.035, 0.14, clamp01((t - T_OPEN) / 0.14));
+        maskRevealAlpha = 1;
+        maskCircleX = cx;
+        maskCircleY = cy;
+        maskCircleR = r * 1.08;
+      } else if (t <= T_SHRINK_END) {
+        var ur = clamp01((t - T_SWEEP_END) / (T_SHRINK_END - T_SWEEP_END));
+        var ure = easeInOutCubic(ur);
+        cx = g.endX;
+        cy = g.endY;
+        r = lerp(g.peekR, g.endR, ure);
+        peepAlpha = 0;
+        orangeFillAlpha = clamp01((t - (T_SWEEP_END + 0.07)) / 0.07);
+        rimAlpha = 1;
+        ghostAlpha = 0.14 + 0.02 * ure;
+        maskRevealAlpha = 1 - clamp01((t - (T_SWEEP_END + 0.09)) / 0.05);
+        maskCircleX = cx;
+        maskCircleY = cy;
+        maskCircleR = r * 1.08;
+      } else if (t <= T_HOLD_END) {
+        cx = g.endX;
+        cy = g.endY;
+        r = g.endR;
+        orangeFillAlpha = 1;
+        rimAlpha = 0;
+        ghostAlpha = 0.16;
+        maskRevealAlpha = 0;
+      } else {
+        var ub = clamp01((t - T_HOLD_END) / (T_END - T_HOLD_END));
+        var ube = easeOutCubic(ub);
+        cx = g.endX;
+        cy = g.endY;
+        r = g.endR;
+        orangeFillAlpha = 1 - clamp01((t - T_HOLD_END) / 0.15);
+        rimAlpha = 0;
+        ghostAlpha = 0.16 * (1 - clamp01(ub * 2));
+        maskRevealAlpha = 1;
+        maskCircleX = g.endX;
+        maskCircleY = g.endY;
+        maskCircleR = lerp(g.endR, g.maxDist * 1.24, ube);
+        softMask = false;
+        isBloom = true;
+      }
+
+      var domO = t <= 0.30 ? 1 : (1 - clamp01((t - 0.30) / 0.16));
+
+      var metaU = t <= T_SHRINK_END ? 0 : easeOutCubic(clamp01((t - T_SHRINK_END) / (T_END - T_SHRINK_END)));
+      var metaY = (8 * (1 - metaU)).toFixed(2) + 'px';
+      var metaO = metaU.toFixed(3);
+      for (var fi = 0; fi < heroFadeEls.length; fi++) {
+        var fe = heroFadeEls[fi];
+        fe.style.opacity = metaO;
+        fe.style.transform = 'translate3d(0,' + metaY + ',0)';
+      }
+
+      context.save();
+      context.translate(maskOriginX, maskOriginY);
+
+      if (ghostAlpha > 0.002) {
+        drawHeadlineText(context, 'rgba(245,245,242,' + ghostAlpha.toFixed(3) + ')', null);
+      }
+
+      if (maskRevealAlpha > 0.002 && maskCircleR > 0.5) {
+        textCtx.save();
+        textCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        textCtx.clearRect(0, 0, maskW, maskH);
+        drawHeadlineText(textCtx, '#ffffff', null);
+        textCtx.globalCompositeOperation = 'source-in';
+        if (media.source) {
+          drawCoverMedia(textCtx, maskW, maskH, media.source, media.w, media.h);
+        } else {
+          textCtx.fillStyle = '#FF4A1C';
+          textCtx.fillRect(0, 0, maskW, maskH);
+        }
+        textCtx.globalCompositeOperation = 'destination-in';
+        var featherInner = isBloom ? (maskCircleR * 0.78) : (softMask ? maskCircleR * 0.42 : maskCircleR * 0.65);
+        var grad = textCtx.createRadialGradient(maskCircleX, maskCircleY, Math.max(0, featherInner), maskCircleX, maskCircleY, Math.max(1, maskCircleR));
+        grad.addColorStop(0, 'rgba(0,0,0,1)');
+        grad.addColorStop(1, 'rgba(0,0,0,0)');
+        textCtx.fillStyle = grad;
+        textCtx.fillRect(0, 0, maskW, maskH);
+        textCtx.restore();
+
+        context.save();
+        context.globalAlpha = maskRevealAlpha;
+        context.drawImage(textCanvas, 0, 0, maskW, maskH);
+        context.restore();
+      }
+
+      // Base white domain text outside the expanding dot/lens.
+      if (domO > 0.002) {
+        drawDomainText(context, g.domain, 'rgba(245,245,242,' + domO.toFixed(3) + ')');
+      }
+
+      // Peephole video disc + solid orange fill with crisp knockout dark ink inside.
+      if ((peepAlpha > 0.002 || orangeFillAlpha > 0.002) && r > 0.5) {
+        context.save();
+        context.beginPath();
+        context.arc(cx, cy, r, 0, Math.PI * 2);
+        context.clip();
+
+        if (peepAlpha > 0.002) {
+          context.save();
+          context.globalAlpha = peepAlpha;
+          if (media.source) {
+            drawCoverMedia(context, maskW, maskH, media.source, media.w, media.h);
+          } else {
+            context.fillStyle = '#FF4A1C';
+            context.fillRect(cx - r, cy - r, r * 2, r * 2);
+          }
+          context.restore();
+        }
+
+        if (orangeFillAlpha > 0.002) {
+          context.fillStyle = 'rgba(255,74,28,' + orangeFillAlpha.toFixed(3) + ')';
+          context.fillRect(cx - r - 1, cy - r - 1, r * 2 + 2, r * 2 + 2);
+        }
+
+        // Knockout dark ink over the bright peephole / orange fill keeps domain legible.
+        if (domO > 0.002) {
+          var inkAlpha = domO * Math.max(peepAlpha, orangeFillAlpha);
+          drawDomainText(context, g.domain, 'rgba(18,18,17,' + inkAlpha.toFixed(3) + ')');
+        }
+        context.restore();
+      }
+
+      // Single crisp orange lens rim (constant CSS stroke width via viewport canvas).
+      if (rimAlpha > 0.002 && r > 0.5) {
+        context.save();
+        context.beginPath();
+        context.arc(cx, cy, r, 0, Math.PI * 2);
+        context.strokeStyle = 'rgba(255,74,28,' + rimAlpha.toFixed(3) + ')';
+        context.lineWidth = g.rimW;
+        context.stroke();
+        context.restore();
+      }
+
+      context.restore();
+    };
+
+    var drawSteadyFrame = function (context: CanvasRenderingContext2D) {
+      var now = performance.now();
+      isAnimDone = (heroStartTime === 1) || (heroStartTime > 0 && now - heroStartTime > 1350);
+
+      var elapsed: number | null = null;
+      if (!isAnimDone && heroStartTime > 0) {
+        elapsed = now - heroStartTime;
+      } else if (heroStartTime === 0) {
+        return;
+      }
+
+      drawHeadlineText(context, '#ffffff', elapsed);
+
+      var media = getMediaSource();
+      if (media.source) {
+        context.globalCompositeOperation = 'source-in';
+        drawCoverMedia(context, maskW, maskH, media.source, media.w, media.h);
+        context.globalCompositeOperation = 'source-over';
+
+        if (!isCanvasReady) {
+          var isMidAnimation = !isAnimDone && heroStartTime > 0 && (now - heroStartTime < 1150);
+          if (!isMidAnimation) {
+            isCanvasReady = true;
+            maskEl.classList.add('is-canvas-ready');
+          }
+        }
+      }
+    };
+
+    var renderMask = function () {
+      rafId = 0;
+      if (isIntroRunning && introCtx && introCanvasEl) {
+        var iw = introCanvasEl.width / dpr;
+        var ih = introCanvasEl.height / dpr;
+        if (iw > 0 && ih > 0) {
+          introCtx.save();
+          introCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          introCtx.clearRect(0, 0, iw, ih);
+          drawIntroFrame(introCtx, introTime);
+          introCtx.restore();
+        }
+      } else if (ctx) {
+        var cw = canvasEl.width / dpr;
+        var ch = canvasEl.height / dpr;
+        if (cw > 0 && ch > 0) {
+          ctx.save();
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          ctx.clearRect(0, 0, cw, ch);
+          drawSteadyFrame(ctx);
+          ctx.restore();
+        }
+      }
+
+      if (isHeroActive) {
+        rafId = requestAnimationFrame(renderMask);
+      }
+    };
+
+    var scheduleRender = function () {
+      if (isHeroActive && !rafId) {
+        rafId = requestAnimationFrame(renderMask);
+      }
     };
 
     var removeSkipListeners: Array<() => void> = [];
@@ -910,22 +1495,61 @@ gsap.registerPlugin(ScrollTrigger);
       }
     };
 
-    var finishIntroImmediate = function () {
+    var clearIntroInlineStyles = function () {
+      if (heroDomain) heroDomain.style.removeProperty('opacity');
+      for (var fi = 0; fi < heroFadeEls.length; fi++) {
+        heroFadeEls[fi].style.removeProperty('opacity');
+        heroFadeEls[fi].style.removeProperty('transform');
+      }
+    };
+
+    var finishIntroImmediate = function (instant: boolean) {
       detachSkipListeners();
       if (activeIntroTl) {
         activeIntroTl.kill();
         activeIntroTl = null;
       }
       isIntroRunning = false;
-      clearIntroStyles();
+      isIntroDone = true;
+      heroStartTime = 1;
+      isAnimDone = true;
+      if (instant) {
+        html.classList.add('hero-intro-instant');
+      }
+      clearIntroInlineStyles();
       setHeroFinalClasses();
       markIntroSeen();
-      syncDotToSlot();
+      startHero();
+      syncCanvasDimensions();
+
+      if (introCtx && introCanvasEl) {
+        introCtx.setTransform(1, 0, 0, 1, 0, 0);
+        introCtx.clearRect(0, 0, introCanvasEl.width, introCanvasEl.height);
+      }
+
+      var media = getMediaSource();
+      if (media.source) {
+        isCanvasReady = true;
+        maskEl.classList.add('is-canvas-ready');
+      }
+      if (ctx) {
+        ctx.save();
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, canvasEl.width / dpr, canvasEl.height / dpr);
+        drawSteadyFrame(ctx);
+        ctx.restore();
+      }
+      if (instant) {
+        window.setTimeout(function () {
+          html.classList.remove('hero-intro-instant');
+        }, 60);
+      }
+      scheduleRender();
     };
 
     var attachSkipListeners = function (initW: number, initH: number) {
       var skip = function () {
-        if (isIntroRunning) finishIntroImmediate();
+        if (isIntroRunning) finishIntroImmediate(true);
       };
       var skipKeys = new Set(['Tab', 'Enter', ' ', 'ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Escape', 'Home', 'End']);
       var onKeyDown = function (e: KeyboardEvent) {
@@ -957,356 +1581,145 @@ gsap.registerPlugin(ScrollTrigger);
       });
     };
 
-    var clamp01 = function (v: number): number { return v < 0 ? 0 : v > 1 ? 1 : v; };
-    var easeOutPower3 = function (u: number): number { return 1 - Math.pow(1 - u, 3); };
-    var hermite = function (p0: number, p1: number, m0: number, m1: number, u: number): number {
-      var u2 = u * u;
-      var u3 = u2 * u;
-      return (2 * u3 - 3 * u2 + 1) * p0 + (u3 - 2 * u2 + u) * m0 + (-2 * u3 + 3 * u2) * p1 + (u3 - u2) * m1;
-    };
-
-    var runIntro = function () {
-      if (!MOTION || !html.classList.contains('hero-intro')) {
-        setHeroFinalClasses();
-        syncDotToSlot();
+    var startIntro = function () {
+      if (!introCtx || !introCanvasEl || !textCtx || !heroDomain || !heroDomainLeft || !heroDomainDot || !heroDomainRight) {
+        finishIntroImmediate(true);
+        return;
+      }
+      isIntroRunning = true;
+      maskEl.classList.add('is-intro-playing');
+      html.classList.remove('hero-intro');
+      html.classList.add('hero-intro-playing');
+      syncCanvasDimensions();
+      introGeom = measureIntroGeometry();
+      if (!introGeom) {
+        finishIntroImmediate(true);
         return;
       }
 
-      clearIntroStyles();
-      var m = syncDotToSlot();
-      var vw = window.innerWidth;
-      var vh = window.innerHeight;
-      var isMobile = vw <= 560;
+      introTime = 0;
+      introCtx.save();
+      introCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      introCtx.clearRect(0, 0, introCanvasEl.width / dpr, introCanvasEl.height / dpr);
+      drawIntroFrame(introCtx, 0);
+      introCtx.restore();
 
-      var nvRect = hVisual.getBoundingClientRect();
-      var rafiRect = hRafi.getBoundingClientRect();
-      var fernRect = hFernanda.getBoundingClientRect();
-      var siteRect = hSite.getBoundingClientRect();
-      var F = m.fontSize;
-
-      var periodAdvance = F * PERIOD_ADVANCE_EM;
-      var rawDomainW = rafiRect.width + fernRect.width + periodAdvance + siteRect.width;
-      var maxDomainW = isMobile ? Math.max(240, vw - 40) : Math.min(vw * 0.68, 860);
-      var s0 = Math.min(maxDomainW / Math.max(1, rawDomainW), isMobile ? 0.86 : 0.72);
-
-      var domainW = rawDomainW * s0;
-      var startRafiX = (vw / 2 - domainW / 2) - nvRect.left;
-      var targetCenterBaseY = vh * (isMobile ? 0.39 : 0.46);
-      var startBaselineY = targetCenterBaseY + F * s0 * 0.34 - nvRect.top;
-      var startWordY = startBaselineY - m.baselineY * s0;
-      var startFernX = startRafiX + rafiRect.width * s0;
-      var fernFinalLeft = fernRect.left - nvRect.left;
-      var fernFinalTop = fernRect.top - nvRect.top;
-      var startFernDx = startFernX - fernFinalLeft;
-      var startFernDy = startWordY - fernFinalTop;
-
-      var startDotX = startFernX + (fernRect.width + periodAdvance * 0.5) * s0;
-      var startDotY = startBaselineY - (F * 0.08) * s0;
-      var startSiteX = startFernX + (fernRect.width + periodAdvance) * s0;
-      var startSiteY = startWordY;
-
-      var dotScale0 = Math.min(1, s0 * 1.06);
-      var dropDist = F * s0 * (isMobile ? 0.62 : 0.92);
-      var floorY = startBaselineY + dropDist;
-      var bounceH = F * s0 * (isMobile ? 0.24 : 0.38);
-
-      var T_HOLD = isMobile ? 0.14 : 0.18;
-      var T_DROP = isMobile ? 0.25 : 0.31;
-      var T_BOUNCE = isMobile ? 0.36 : 0.44;
-      var T_GLIDE = isMobile ? 0.72 : 0.92;
-      var T_ARC = isMobile ? 1.08 : 1.34;
-      var T_SPLIT = isMobile ? 0.38 : 0.50;
-      var T_SETTLE = T_ARC - 0.10;
-      var T_END = isMobile ? 1.30 : 1.60;
-
-      var glideEndX = isMobile ? (m.targetX + F * 0.04) : (m.targetX + F * 0.12);
-      var vxGlide = (glideEndX - startDotX) / (T_GLIDE - T_DROP);
-      var arcDur = T_ARC - T_GLIDE;
-      var apexY = m.targetY - m.dotSize * (isMobile ? 0.9 : 1.45);
-      var liftPx = 4;
-
-      var charOffsets = hChars.map(function (el) {
-        var cr = el.getBoundingClientRect();
-        return {
-          el: el,
-          relCenter: (cr.left - fernRect.left) + cr.width * 0.5,
-          radius: Math.max(cr.width * 1.15, F * 0.34)
-        };
-      });
-
-      var dotSetX = gsap.quickSetter(hDot, 'x', 'px');
-      var dotSetY = gsap.quickSetter(hDot, 'y', 'px');
-      var dotSetSX = gsap.quickSetter(hDot, 'scaleX');
-      var dotSetSY = gsap.quickSetter(hDot, 'scaleY');
-      var rafiSetX = gsap.quickSetter(hRafi, 'x', 'px');
-      var rafiSetY = gsap.quickSetter(hRafi, 'y', 'px');
-      var rafiSetSX = gsap.quickSetter(hRafi, 'scaleX');
-      var rafiSetSY = gsap.quickSetter(hRafi, 'scaleY');
-      var fernSetX = gsap.quickSetter(hFernanda, 'x', 'px');
-      var fernSetY = gsap.quickSetter(hFernanda, 'y', 'px');
-      var fernSetSX = gsap.quickSetter(hFernanda, 'scaleX');
-      var fernSetSY = gsap.quickSetter(hFernanda, 'scaleY');
-      var charSetYs = charOffsets.map(function (c) { return gsap.quickSetter(c.el, 'y', 'px'); });
-      var siteSetX = gsap.quickSetter(hSite, 'x', 'px');
-      var siteSetY = gsap.quickSetter(hSite, 'y', 'px');
-      var siteSetR = gsap.quickSetter(hSite, 'rotation', 'deg');
-      var siteSetO = gsap.quickSetter(hSite, 'opacity');
-      var stemSetSY = gsap.quickSetter(hIStem, 'scaleY');
-      var asideSetY = gsap.quickSetter(hAside, 'y', 'px');
-      var asideSetO = gsap.quickSetter(hAside, 'opacity');
-      var metaSetY = gsap.quickSetter(hMeta, 'y', 'px');
-      var metaSetO = gsap.quickSetter(hMeta, 'opacity');
-
-      // Reserve exact opening state before revealing visual wrapper.
-      gsap.set(hSite, { scale: s0, opacity: 1, visibility: 'visible', x: startSiteX, y: startSiteY, rotation: 0 });
-      gsap.set([hAside, hMeta], { opacity: 0, y: 8 });
-
-      var evalFrame = function (t: number) {
-        var splitU = clamp01((t - T_SPLIT) / (T_SETTLE - T_SPLIT));
-        // Clear vertical gap before fernanda slides under rafi so glyphs never collide.
-        var rafiXE = easeOutPower3(splitU);
-        var rafiYE = easeOutPower3(clamp01(splitU * 1.45));
-        var fernXE = splitU < 0.5 ? 4 * splitU * splitU * splitU : 1 - Math.pow(-2 * splitU + 2, 3) / 2;
-        var fernYE = easeOutPower3(clamp01(splitU * 1.18));
-        var scaleE = easeOutPower3(splitU);
-        var curRafiX = startRafiX * (1 - rafiXE);
-        var curRafiY = startWordY * (1 - rafiYE);
-        var curRafiS = s0 + (1 - s0) * scaleE;
-        var curFernDx = startFernDx * (1 - fernXE);
-        var curFernDy = startFernDy * (1 - fernYE);
-        var curFernS = s0 + (1 - s0) * scaleE;
-
-        rafiSetX(curRafiX);
-        rafiSetY(curRafiY);
-        rafiSetSX(curRafiS);
-        rafiSetSY(curRafiS);
-        fernSetX(curFernDx);
-        fernSetY(curFernDy);
-        fernSetSX(curFernS);
-        fernSetSY(curFernS);
-
-        // Site tilts and drops out of frame after the dot breaks loose.
-        var siteU = clamp01((t - (T_HOLD + 0.04)) / 0.28);
-        siteSetX(startSiteX + siteU * F * 0.14);
-        siteSetY(startSiteY + siteU * siteU * F * 1.15);
-        siteSetR(siteU * 20);
-        siteSetO(1 - clamp01((t - (T_HOLD + 0.10)) / 0.20));
-
-        // Single continuous dot trajectory (C1 horizontal velocity from bounce through takeoff).
-        var dx = startDotX;
-        var dy = startDotY;
-        var dScale = dotScale0;
-        var squashX = 1;
-        var squashY = 1;
-
-        if (t <= T_HOLD) {
-          dx = startDotX;
-          dy = startDotY;
-        } else if (t <= T_DROP) {
-          var u = (t - T_HOLD) / (T_DROP - T_HOLD);
-          dx = startDotX;
-          dy = startDotY + (floorY - startDotY) * (u * u);
-          squashX = 1 - u * 0.06;
-          squashY = 1 + u * 0.08;
-        } else if (t <= T_BOUNCE) {
-          var ub = (t - T_DROP) / (T_BOUNCE - T_DROP);
-          dx = startDotX + vxGlide * (t - T_DROP);
-          dy = floorY - 4 * bounceH * ub * (1 - ub);
-          if (ub < 0.18) {
-            var sq = 1 - ub / 0.18;
-            squashX = 1 + sq * 0.22;
-            squashY = 1 - sq * 0.24;
-          }
-        } else if (t <= T_GLIDE) {
-          dx = startDotX + vxGlide * (t - T_DROP);
-          dy = floorY;
-          var ug = (t - T_BOUNCE) / (T_GLIDE - T_BOUNCE);
-          if (ug < 0.12) {
-            var sq2 = 1 - ug / 0.12;
-            squashX = 1 + sq2 * 0.12;
-            squashY = 1 - sq2 * 0.12;
-          }
-          dScale = dotScale0 + (1 - dotScale0) * (ug * 0.35);
-        } else if (t <= T_ARC) {
-          var ua = (t - T_GLIDE) / arcDur;
-          dx = hermite(glideEndX, m.targetX, vxGlide * arcDur * 0.65, 0, ua);
-          var peakU = 0.62;
-          if (ua <= peakU) {
-            var up = ua / peakU;
-            var rise = 1 - Math.pow(1 - up, 2);
-            dy = floorY + (apexY - floorY) * rise;
-          } else {
-            var ud = (ua - peakU) / (1 - peakU);
-            dy = apexY + (m.targetY - apexY) * (ud * ud);
-          }
-          dScale = dotScale0 + (1 - dotScale0) * (0.35 + ua * 0.65);
-          var stretch = Math.sin(ua * Math.PI) * 0.06;
-          squashX = 1 - stretch * 0.7;
-          squashY = 1 + stretch;
-        } else {
-          dx = m.targetX;
-          dy = m.targetY;
-          dScale = 1;
-          var ul = clamp01((t - T_ARC) / (T_END - T_ARC));
-          var impactPulse = ul < 0.22 ? Math.sin((ul / 0.22) * Math.PI) : 0;
-          squashX = 1 + impactPulse * 0.1;
-          squashY = 1 - impactPulse * 0.1;
-        }
-
-        dotSetX(dx - m.targetX);
-        dotSetY(dy - m.targetY);
-        dotSetSX(dScale * squashX);
-        dotSetSY(dScale * squashY);
-
-        // Letterpress nudge as dot rolls under fernanda (desktop/tablet only).
-        if (!isMobile && t >= T_DROP + 0.02 && t <= T_GLIDE + 0.08) {
-          for (var i = 0; i < charOffsets.length; i++) {
-            var ch = charOffsets[i];
-            var chScreenX = fernFinalLeft + curFernDx + ch.relCenter * curFernS;
-            var dist = Math.abs(dx - chScreenX);
-            var hitR = ch.radius * curFernS;
-            if (dist < hitR && t <= T_GLIDE) {
-              var lift = -liftPx * 0.5 * (1 + Math.cos(Math.PI * dist / hitR));
-              charSetYs[i](lift);
-            } else {
-              charSetYs[i](0);
-            }
-          }
-        } else if (!isMobile && t > T_GLIDE + 0.08) {
-          for (var j = 0; j < charSetYs.length; j++) charSetYs[j](0);
-        }
-
-        // Stem 3% compression + single upright recovery on landing.
-        if (t >= T_ARC) {
-          var ui = clamp01((t - T_ARC) / (T_END - T_ARC));
-          var stemScale = 1;
-          if (ui < 0.2) {
-            stemScale = 1 - 0.03 * Math.sin((ui / 0.2) * (Math.PI / 2));
-          } else {
-            var ur = (ui - 0.2) / 0.8;
-            stemScale = 0.97 + 0.03 * (1 - Math.pow(1 - ur, 3));
-          }
-          stemSetSY(stemScale);
-
-          var metaE = easeOutPower3(ui);
-          var metaY = 8 * (1 - metaE);
-          asideSetY(metaY);
-          asideSetO(metaE);
-          metaSetY(metaY);
-          metaSetO(metaE);
-        } else {
-          stemSetSY(1);
-          asideSetY(8);
-          asideSetO(0);
-          metaSetY(8);
-          metaSetO(0);
-        }
-      };
+      attachSkipListeners(window.innerWidth, window.innerHeight);
 
       var state = { t: 0 };
-      evalFrame(0);
-      html.classList.remove('hero-intro');
-      html.classList.add('hero-intro-playing');
-      isIntroRunning = true;
-      attachSkipListeners(vw, vh);
-
-      var tl = gsap.timeline({
-        onComplete: finishIntroImmediate
+      activeIntroTl = gsap.timeline({
+        onComplete: function () { finishIntroImmediate(false); }
       });
-      tl.to(state, {
+      activeIntroTl.to(state, {
         t: T_END,
         duration: T_END,
         ease: 'none',
         onUpdate: function () {
-          evalFrame(state.t);
+          introTime = state.t;
         }
       });
-      activeIntroTl = tl;
+      scheduleRender();
     };
 
-    var playDotHop = function () {
-      if (!MOTION || isIntroRunning) return;
-      if (activeHopTl) {
-        activeHopTl.kill();
-        activeHopTl = null;
-        gsap.set([hDot, hIStem], { clearProps: 'transform' });
+    var startSteadyMask = function () {
+      setHeroFinalClasses();
+      isIntroDone = true;
+      isAnimDone = false;
+      var beginMotion = function () {
+        if (heroStartTime === 0) heroStartTime = performance.now();
+      };
+      if (titleEl.classList.contains('is-in')) {
+        beginMotion();
+      } else {
+        var heroObs = new MutationObserver(function () {
+          if (titleEl.classList.contains('is-in')) {
+            heroObs.disconnect();
+            beginMotion();
+          }
+        });
+        heroObs.observe(titleEl, { attributes: true, attributeFilter: ['class'] });
       }
-      var m = syncDotToSlot();
-      var hopH = Math.max(18, m.fontSize * 0.34);
-      var tl = gsap.timeline({
-        onComplete: function () {
-          gsap.set([hDot, hIStem], { clearProps: 'transform' });
-          activeHopTl = null;
-        }
-      });
-      tl.to(hDot, { y: -hopH, scaleX: 0.94, scaleY: 1.07, duration: 0.16, ease: 'power2.out' })
-        .to(hDot, { y: 0, scaleX: 1.08, scaleY: 0.92, duration: 0.14, ease: 'power2.in' })
-        .to(hIStem, { scaleY: 0.97, duration: 0.05, ease: 'power1.out' }, '<+=0.11')
-        .to(hDot, { scaleX: 1, scaleY: 1, duration: 0.14, ease: 'power2.out' })
-        .to(hIStem, { scaleY: 1, duration: 0.18, ease: 'back.out(2)' }, '<');
-      activeHopTl = tl;
+      syncCanvasDimensions();
+      scheduleRender();
     };
 
-    var navMark = $('.nav__mark[href="#top"]');
-    if (navMark) {
-      navMark.addEventListener('click', function () {
-        if (!MOTION || isIntroRunning) return;
-        var y = window.scrollY || window.pageYOffset;
-        if (y <= 120) playDotHop();
-        else setTimeout(playDotHop, 460);
+    var heroScrollObs = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        isHeroActive = e.isIntersecting;
+        if (isHeroActive) {
+          videoEl.play().catch(function () {});
+          scheduleRender();
+        } else {
+          videoEl.pause();
+          if (rafId) {
+            cancelAnimationFrame(rafId);
+            rafId = 0;
+          }
+        }
       });
+    }, { rootMargin: '60px 0px 60px 0px', threshold: 0 });
+    heroScrollObs.observe(maskEl);
+
+    window.addEventListener('resize', function () {
+      if (!isIntroRunning) syncCanvasDimensions();
+    });
+
+    window.addEventListener('pageshow', function (e) {
+      if (e.persisted && isIntroRunning) {
+        finishIntroImmediate(true);
+      } else if (e.persisted) {
+        setHeroFinalClasses();
+        syncCanvasDimensions();
+      }
+    });
+
+    videoEl.preload = 'auto';
+    var playPromise = videoEl.play();
+    if (playPromise && playPromise.catch) {
+      playPromise.catch(function () {});
     }
 
-    var startWhenFontsReady = function () {
-      if (!html.classList.contains('hero-intro') || !MOTION) {
-        setHeroFinalClasses();
-        syncDotToSlot();
-        return;
-      }
-      var settled = false;
-      var done = function (canAnimate: boolean) {
-        if (settled) return;
-        settled = true;
+    if (heroWillIntro && introCanvasEl && introCtx && heroDomain && heroDomainLeft && heroDomainDot && heroDomainRight) {
+      var introSettled = false;
+      var resolveIntroStart = function (canAnimate: boolean) {
+        if (introSettled) return;
+        introSettled = true;
         if (canAnimate && (window.scrollY || 0) <= 8 && !window.location.hash) {
-          runIntro();
+          startIntro();
         } else {
-          finishIntroImmediate();
+          finishIntroImmediate(true);
         }
       };
 
       var fontReadyPromise = ('fonts' in document) ? document.fonts.ready : Promise.resolve();
-      var timer = window.setTimeout(function () { done(false); }, 350);
+      var introTimer = window.setTimeout(function () { resolveIntroStart(false); }, 350);
       fontReadyPromise.then(function () {
-        window.clearTimeout(timer);
-        done(true);
+        window.clearTimeout(introTimer);
+        resolveIntroStart(true);
       }).catch(function () {
-        window.clearTimeout(timer);
-        done(false);
+        window.clearTimeout(introTimer);
+        resolveIntroStart(false);
       });
-    };
-
-    window.addEventListener('pageshow', function (e) {
-      if (e.persisted && isIntroRunning) finishIntroImmediate();
-      else if (e.persisted) {
-        setHeroFinalClasses();
-        syncDotToSlot();
+    } else {
+      startSteadyMask();
+      if ('fonts' in document) {
+        document.fonts.ready.then(function () {
+          if (!isAnimDone && heroStartTime > 0 && (performance.now() - heroStartTime < 1200)) {
+            setTimeout(syncCanvasDimensions, 1200);
+          } else {
+            syncCanvasDimensions();
+          }
+        });
       }
-    });
-
-    var heroResizeTimer: ReturnType<typeof setTimeout> | null = null;
-    window.addEventListener('resize', function () {
-      if (heroResizeTimer) clearTimeout(heroResizeTimer);
-      heroResizeTimer = setTimeout(function () {
-        if (!isIntroRunning) syncDotToSlot();
-      }, 120);
-    }, { passive: true });
-    if ('fonts' in document) {
-      document.fonts.ready.then(function () {
-        if (!isIntroRunning) syncDotToSlot();
-      });
     }
-
-    startWhenFontsReady();
+  } else if (heroVideo) {
+    heroVideo.pause();
+    heroVideo.removeAttribute('autoplay');
+    if (heroWillIntro) {
+      html.classList.remove('hero-intro', 'hero-intro-playing');
+      html.classList.add('hero-intro-done');
+      startHero();
+    }
   }
 
   var curtain = $('[data-pt-curtain]');
