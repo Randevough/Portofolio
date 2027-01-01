@@ -2678,6 +2678,19 @@ gsap.registerPlugin(ScrollTrigger);
       }
     };
 
+    var drawLine1Left = function (context: CanvasRenderingContext2D, g: IntroGeometry, t: number, paint: string) {
+      var line1 = textCache[1];
+      var o = g.oGlyph;
+      drawGlyphText(context, o.beforeText, o.lineLeft, line1.y, line1.font, 'top', paint, line1.letterSpacing);
+      drawOTransformed(context, g, t, 'fill', paint);
+    };
+
+    var drawLine1After = function (context: CanvasRenderingContext2D, g: IntroGeometry, paint: string) {
+      var line1 = textCache[1];
+      var o = g.oGlyph;
+      drawGlyphText(context, o.afterText, o.afterX, line1.y, line1.font, 'top', paint, line1.letterSpacing);
+    };
+
     var drawLine2Glyphs = function (context: CanvasRenderingContext2D, g: IntroGeometry, mode: 'stroke' | 'fill', paint: string) {
       var line2 = textCache[2];
       var line2Base = line2.text.endsWith('.') ? line2.text.slice(0, -1) : line2.text;
@@ -2797,67 +2810,17 @@ gsap.registerPlugin(ScrollTrigger);
       }
     };
 
-    var drawCropMarks = function (context: CanvasRenderingContext2D, g: IntroGeometry, t: number) {
-      var enterU = getOutlineEnter(t);
-      var exitU = easeInOutCubic(clamp01((t - 3.72) / 0.26));
-      var env = enterU * (1 - exitU);
-      if (env <= 0.005) return;
-
-      var vw = window.innerWidth;
-      var tickLen = g.isNarrow ? 9 : 14;
-      var crossHalf = g.isNarrow ? 3 : 4;
-      var leftOuter = g.isNarrow ? 4 : Math.max(12, maskOriginX - 36);
-      var leftInner = Math.min(leftOuter + tickLen, Math.max(leftOuter + 6, maskOriginX - (g.isNarrow ? 5 : 18)));
-      // Keep right registration marks cleanly left of the fixed section rail on desktop.
-      var rightOuter = vw - 68;
-      var rightInner = rightOuter - tickLen;
-
-      var getLineShift = function (idx: number): { offsetY: number; alpha: number } {
-        if (idx === 0) {
-          var u0 = easeOutCubic(clamp01((t - T_W_HIT) / 0.22));
-          return { offsetY: lerp(-4, 0, u0), alpha: lerp(0.22, 0.44, u0) };
-        }
-        if (idx === 1) {
-          // Shift 1px on entry, hold still while the dot is trapped in 'o', snap flush on launch.
-          if (t < T_O_LAND) return { offsetY: 4, alpha: 0.22 };
-          if (t < T_O_EXIT_OCCLUDED) {
-            var nudge = easeOutCubic(clamp01((t - T_O_LAND) / 0.08));
-            return { offsetY: lerp(4, 3, nudge), alpha: lerp(0.22, 0.28, nudge) };
-          }
-          var snap = easeOutCubic(clamp01((t - T_O_EXIT_OCCLUDED) / 0.22));
-          return { offsetY: lerp(3, 0, snap), alpha: lerp(0.28, 0.44, snap) };
-        }
-        var u2 = easeOutCubic(clamp01((t - T_N_LAND) / 0.22));
-        return { offsetY: lerp(-4, 0, u2), alpha: lerp(0.22, 0.44, u2) };
-      };
-
+    var drawDotInO = function (context: CanvasRenderingContext2D, g: IntroGeometry, t: number, dot: DotState) {
+      var o = g.oGlyph;
+      var oState = getOState(g, t);
       context.save();
-      context.lineWidth = 1;
-      for (var i = 0; i < 3; i++) {
-        var line = textCache[i];
-        var st = getLineShift(i);
-        var y = Math.round(maskOriginY + line.y + line.height * 0.5 + st.offsetY) + 0.5;
-        var a = st.alpha * env;
-        if (a <= 0.005) continue;
-        context.strokeStyle = 'rgba(245,245,242,' + a.toFixed(3) + ')';
-
-        var lx0 = Math.round(leftOuter) + 0.5;
-        var lx1 = Math.round(leftInner) + 0.5;
-        context.beginPath();
-        context.moveTo(lx0, y);
-        context.lineTo(lx1, y);
-        context.moveTo(lx0, y - crossHalf);
-        context.lineTo(lx0, y + crossHalf);
-        if (!g.isNarrow && rightOuter > rightInner + 4) {
-          var rx0 = Math.round(rightInner) + 0.5;
-          var rx1 = Math.round(rightOuter) + 0.5;
-          context.moveTo(rx0, y);
-          context.lineTo(rx1, y);
-          context.moveTo(rx1, y - crossHalf);
-          context.lineTo(rx1, y + crossHalf);
-        }
-        context.stroke();
-      }
+      context.translate(oState.pivotX + oState.tx, oState.pivotY + oState.ty);
+      context.scale(oState.scale * oState.sx, oState.scale * oState.sy);
+      context.translate(-oState.pivotX, -oState.pivotY);
+      context.beginPath();
+      context.ellipse(o.holeCX, o.holeCY, o.inkW * 0.44, o.inkH * 0.44, 0, 0, Math.PI * 2);
+      context.clip();
+      drawDot(context, dot);
       context.restore();
     };
 
@@ -2869,19 +2832,9 @@ gsap.registerPlugin(ScrollTrigger);
       var inkPad = 24;
       var tooth = stippleToothW;
 
-      // Draw dot inside 'o' behind the letterform stroke so 'o' naturally occludes it.
-      if (dot.inO) {
-        var o = g.oGlyph;
-        var oState = getOState(g, t);
-        context.save();
-        context.translate(oState.pivotX + oState.tx, oState.pivotY + oState.ty);
-        context.scale(oState.scale * oState.sx, oState.scale * oState.sy);
-        context.translate(-oState.pivotX, -oState.pivotY);
-        context.beginPath();
-        context.ellipse(o.holeCX, o.holeCY, o.inkW * 0.44, o.inkH * 0.44, 0, 0, Math.PI * 2);
-        context.clip();
-        drawDot(context, dot);
-        context.restore();
+      // While 'o' is still outlined, occlude the entering dot behind the letterform stroke.
+      if (dot.inO && t < T_O_LAND) {
+        drawDotInO(context, g, t, dot);
         drawOTransformed(context, g, t, 'occlude', '#121211');
       }
 
@@ -2910,6 +2863,11 @@ gsap.registerPlugin(ScrollTrigger);
         context.restore();
       }
 
+      // Once 'o' fills solid, draw the trapped dot above the outline pass so no haze sits on top of it.
+      if (dot.inO && t >= T_O_LAND) {
+        drawDotInO(context, g, t, dot);
+      }
+
       // Line 0 ink floods outward from 'w' toward both edges with a speckled tooth that heals in 100ms.
       if (t >= T_W_HIT) {
         var u0 = easeOutCubic(clamp01((t - T_W_HIT) / 0.42));
@@ -2927,36 +2885,38 @@ gsap.registerPlugin(ScrollTrigger);
         );
       }
 
-      // Line 1 ink fills leftward from 'o', keeps the speckled edge held on 'o' while paused, then floods across 'end,'.
+      // Separate 'o' and preceding text from 'end,' so scaling/bouncing never clips or stipples 'o'.
       if (t >= T_O_LAND) {
-        var oRightSolid = g.oGlyph.inkRight - Math.max(1.5, tooth * 0.65);
-        var l1Left: number;
-        var l1Right: number;
-        var l1LeftHeal = 0;
-        var l1RightHeal = 0;
         if (t < T_O_EXIT_OCCLUDED) {
+          var oStateNow = getOState(g, t);
+          var oLeftNow = oStateNow.pivotX + (g.oGlyph.inkLeft - oStateNow.pivotX) * (oStateNow.scale * oStateNow.sx) + oStateNow.tx;
           var u1L = easeOutCubic(clamp01((t - T_O_LAND) / 0.28));
-          l1Left = lerp(oRightSolid, -inkPad, u1L);
-          l1Right = oRightSolid;
-          l1LeftHeal = clamp01((t - (T_O_LAND + 0.28)) / INK_HEAL_DUR);
-          l1RightHeal = 0;
+          var h1L = clamp01((t - (T_O_LAND + 0.28)) / INK_HEAL_DUR);
+          compositeLineInk(
+            context,
+            function (c) { drawLine1Left(c, g, t, inkPaint); },
+            lerp(oLeftNow, -inkPad, u1L),
+            maskW + inkPad,
+            tooth,
+            0,
+            h1L,
+            1
+          );
         } else {
+          drawLine1Left(context, g, t, inkPaint);
           var u1R = easeOutCubic(clamp01((t - T_O_EXIT_OCCLUDED) / 0.30));
-          l1Left = -inkPad;
-          l1Right = lerp(oRightSolid, maskW + inkPad, u1R);
-          l1LeftHeal = 1;
-          l1RightHeal = clamp01((t - (T_O_EXIT_OCCLUDED + 0.30)) / INK_HEAL_DUR);
+          var h1R = clamp01((t - (T_O_EXIT_OCCLUDED + 0.30)) / INK_HEAL_DUR);
+          compositeLineInk(
+            context,
+            function (c) { drawLine1After(c, g, inkPaint); },
+            g.oGlyph.afterX,
+            lerp(g.oGlyph.afterX, maskW + inkPad, u1R),
+            0,
+            tooth,
+            1,
+            h1R
+          );
         }
-        compositeLineInk(
-          context,
-          function (c) { drawLine1Glyphs(c, g, t, 'fill', inkPaint); },
-          l1Left,
-          l1Right,
-          tooth,
-          tooth,
-          l1LeftHeal,
-          l1RightHeal
-        );
       }
 
       // Line 2 ink sweeps right-to-left from 'n' once the dot lands there.
@@ -2989,7 +2949,6 @@ gsap.registerPlugin(ScrollTrigger);
       var bloomU = t <= T_VIDEO_REVEAL ? 0 : easeOutCubic(clamp01((t - T_VIDEO_REVEAL) / (T_END - T_VIDEO_REVEAL)));
 
       drawPaperAmbience(context, g, t);
-      drawCropMarks(context, g, t);
 
       context.save();
       context.translate(maskOriginX, maskOriginY);
