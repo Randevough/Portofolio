@@ -867,30 +867,35 @@ gsap.registerPlugin(ScrollTrigger);
     const lineSpans = Array.from(titleEl.querySelectorAll('.hero__line > span')) as HTMLElement[];
     const INTRO_SEEN_KEY = 'rv_hero_intro_done';
 
-    const T_HOLD_DOMAIN = 0.16;
-    const T_ANTICIP_END = 0.30;
-    const T_S_LAUNCH = 0.30;
-    const T_W_HIT = 0.68;
-    const T_W_LAUNCH = 0.78;
-    const T_O_ENTER_OCCLUDED = 0.99;
-    const T_O_LAND = 1.05;
-    const T_PAUSE_END = 1.30;
-    const T_CROUCH_END = 1.35;
-    const T_BONK = 1.44;
-    const T_SLIDE_DOWN_END = 1.62;
-    const T_O_DUCK_START = 1.66;
-    const T_O_DUCK_END = 1.85;
-    const T_O_EXIT_OCCLUDED = 1.89;
-    const T_N_LAND = 2.16;
-    const T_N_SETTLE = 2.24;
-    const T_N_PEEK = 2.38;
-    const T_DROP_START = 2.45;
-    const T_DROP_HIT = 2.62;
-    const T_OVERSHOOT_END = 2.70;
-    const T_PULLBACK_START = 2.74;
-    const T_SETTLE_X = 2.82;
-    const T_VIDEO_REVEAL = 2.82;
-    const T_END = 3.00;
+    const T_LIGHT_ENTER = 0.08;
+    const T_ABSORB_START = 0.62;
+    const T_ABSORB_END = 0.98;
+    const T_HOLD_DOMAIN = 0.88;
+    const T_ANTICIP_END = 1.12;
+    const T_WIPE_START = 1.10;
+    const T_WIPE_END = 1.50;
+    const T_S_LAUNCH = 1.14;
+    const T_W_HIT = 1.58;
+    const T_W_LAUNCH = 1.68;
+    const T_O_ENTER_OCCLUDED = 1.89;
+    const T_O_LAND = 1.95;
+    const T_PAUSE_END = 2.24;
+    const T_CROUCH_END = 2.29;
+    const T_BONK = 2.38;
+    const T_SLIDE_DOWN_END = 2.56;
+    const T_O_DUCK_START = 2.60;
+    const T_O_DUCK_END = 2.82;
+    const T_O_EXIT_OCCLUDED = 2.87;
+    const T_N_LAND = 3.12;
+    const T_N_SETTLE = 3.20;
+    const T_N_PEEK = 3.36;
+    const T_DROP_START = 3.44;
+    const T_DROP_HIT = 3.60;
+    const T_OVERSHOOT_END = 3.68;
+    const T_PULLBACK_START = 3.72;
+    const T_SETTLE_X = 3.80;
+    const T_VIDEO_REVEAL = 3.80;
+    const T_END = 4.00;
 
     var dpr = Math.min(window.devicePixelRatio || 1, 2);
     var isCanvasReady = false;
@@ -1608,7 +1613,7 @@ gsap.registerPlugin(ScrollTrigger);
       }
     };
 
-    var drawGlyphText = function (target: CanvasRenderingContext2D, text: string, x: number, y: number, font: string, baseline: CanvasTextBaseline, fill: string, letterSpacing?: string) {
+    var drawGlyphText = function (target: CanvasRenderingContext2D, text: string, x: number, y: number, font: string, baseline: CanvasTextBaseline, fill: string | CanvasGradient, letterSpacing?: string) {
       if (!text) return;
       target.save();
       target.font = font;
@@ -1620,7 +1625,168 @@ gsap.registerPlugin(ScrollTrigger);
       target.restore();
     };
 
-    var drawDot = function (target: CanvasRenderingContext2D, dot: DotState) {
+    var mixRgb = function (a: [number, number, number], b: [number, number, number], u: number): string {
+      var k = clamp01(u);
+      return Math.round(lerp(a[0], b[0], k)) + ',' + Math.round(lerp(a[1], b[1], k)) + ',' + Math.round(lerp(a[2], b[2], k));
+    };
+
+    var DOT_COLOR_WHITE: [number, number, number] = [245, 245, 242];
+    var DOT_COLOR_WARM: [number, number, number] = [255, 206, 148];
+    var DOT_COLOR_ACCENT: [number, number, number] = [255, 74, 28];
+
+    interface LightPane {
+      x: number;
+      w: number;
+      intensity: number;
+      cool?: boolean;
+    }
+
+    interface LightFieldState {
+      variant: AmbientVariant;
+      coolEnv: number;
+      warmStrength: number;
+      lightCenterX: number;
+      shadowShiftX: number;
+      shadowAlpha: number;
+      oRimAlpha: number;
+      wipeActive: boolean;
+      wipeX: number;
+      wipeWidth: number;
+      wipeEnv: number;
+      shrinkActive: boolean;
+      shrinkU: number;
+      panes: LightPane[];
+    }
+
+    var getLightField = function (vw: number, t: number, variant: AmbientVariant, isNarrow: boolean): LightFieldState {
+      var roomIn = easeOutCubic(clamp01((t + 0.04) / 0.36));
+      var roomOut = 1 - easeInOutCubic(clamp01((t - 3.68) / 0.32));
+      var coolEnv = roomIn * roomOut;
+
+      var panes: LightPane[] = [];
+      var warmSum = 0;
+      var weightedX = 0;
+
+      var pushPane = function (leadFrac: number, offFrac: number, wFrac: number, intensity: number, cool?: boolean) {
+        if (intensity <= 0.002) return;
+        var px = (leadFrac + offFrac) * vw;
+        var pw = wFrac * vw;
+        if (px + pw < -vw * 0.25 || px > vw * 1.25) return;
+        panes.push({ x: px, w: pw, intensity: intensity, cool: cool });
+        var visStart = Math.max(0, px);
+        var visEnd = Math.min(vw, px + pw);
+        if (visEnd > visStart) {
+          var visW = visEnd - visStart;
+          var weight = visW * (cool ? intensity * 0.45 : intensity);
+          warmSum += weight;
+          weightedX += ((visStart + visEnd) * 0.5) * weight;
+        }
+      };
+
+      // Carriage 1 sweeps right-to-left across 0.08..1.90s, exiting cleanly before the quiet gap.
+      if (t >= T_LIGHT_ENTER && t < 1.94) {
+        var c1Env = easeOutCubic(clamp01((t - T_LIGHT_ENTER) / 0.22)) * (1 - easeInCubic(clamp01((t - 1.72) / 0.20)));
+        var c1Lead = 1.06 - 1.12 * (t - T_LIGHT_ENTER);
+        if (isNarrow) {
+          pushPane(c1Lead, 0.00, 0.80, 0.92 * c1Env, false);
+        } else if (variant === 'morning') {
+          pushPane(c1Lead, 0.00, 0.36, 0.72 * c1Env, false);
+          pushPane(c1Lead, 0.42, 0.38, 0.95 * c1Env, false);
+        } else if (variant === 'afternoon') {
+          pushPane(c1Lead, 0.00, 0.24, 0.82 * c1Env, false);
+          pushPane(c1Lead, 0.30, 0.24, 1.00 * c1Env, false);
+          pushPane(c1Lead, 0.58, 0.22, 0.74 * c1Env, false);
+        } else {
+          pushPane(c1Lead, 0.00, 0.22, 0.56 * c1Env, true);
+          pushPane(c1Lead, 0.25, 0.26, 0.96 * c1Env, false);
+          pushPane(c1Lead, 0.55, 0.25, 0.72 * c1Env, false);
+        }
+      }
+
+      // Carriage 2 enters at 2.25s after the 0.25s inter-carriage quiet beat (1.98..2.23s).
+      var shrinkU = clamp01((t - 3.74) / 0.24);
+      var shrinkFade = 1 - easeInCubic(shrinkU);
+      if (t >= 2.25 && t < T_END) {
+        var c2Env = easeOutCubic(clamp01((t - 2.25) / 0.20)) * shrinkFade;
+        var c2Lead = 1.04 - 0.96 * (t - 2.25);
+        if (isNarrow) {
+          pushPane(c2Lead, 0.00, 0.88, 1.00 * c2Env, false);
+        } else if (variant === 'morning') {
+          pushPane(c2Lead, 0.00, 0.42, 0.86 * c2Env, false);
+          pushPane(c2Lead, 0.48, 0.44, 0.78 * c2Env, false);
+        } else if (variant === 'afternoon') {
+          pushPane(c2Lead, 0.00, 0.26, 0.92 * c2Env, false);
+          pushPane(c2Lead, 0.32, 0.32, 1.00 * c2Env, false);
+          pushPane(c2Lead, 0.70, 0.28, 0.72 * c2Env, false);
+        } else {
+          pushPane(c2Lead, 0.00, 0.24, 0.98 * c2Env, false);
+          pushPane(c2Lead, 0.28, 0.28, 1.00 * c2Env, false);
+          pushPane(c2Lead, 0.60, 0.22, 0.52 * c2Env, true);
+          pushPane(c2Lead, 0.86, 0.24, 0.76 * c2Env, false);
+        }
+      }
+
+      var warmStrength = clamp01(warmSum / (vw * 0.42));
+      // During the inter-carriage gap keep the entire screen strictly cool with zero warm wash.
+      if (t >= 1.94 && t < 2.25) {
+        warmStrength = 0;
+        panes = [];
+      }
+
+      var lightCenterX = warmSum > 0.01 ? (weightedX / warmSum) : (vw * 0.82);
+      // Offset cast shadow away from the active light source (stretches left when light is on the right).
+      var relLight = (lightCenterX - vw * 0.42) / Math.max(1, vw * 0.55);
+      var clampedRel = Math.max(-1, Math.min(1, relLight));
+      var shadowShiftX = -clampedRel * (isNarrow ? 9 : 18);
+      var shadowAlpha = warmStrength * (variant === 'afternoon' ? 0.58 : (variant === 'morning' ? 0.38 : 0.48)) * shrinkFade;
+
+      var oRimAlpha = 0;
+      if (t >= 2.28 && t < 3.05) {
+        var rimIn = easeOutCubic(clamp01((t - 2.28) / 0.22));
+        var rimOut = 1 - easeInOutSine(clamp01((t - 2.74) / 0.31));
+        oRimAlpha = rimIn * rimOut * Math.max(0.25, warmStrength);
+      }
+
+      var wipeActive = t >= T_WIPE_START && t <= T_WIPE_END;
+      var wipeU = clamp01((t - T_WIPE_START) / (T_WIPE_END - T_WIPE_START));
+      var wipeEased = easeInOutCubic(wipeU);
+      var wipeX = lerp(vw * 1.12, -vw * 0.14, wipeEased);
+      var wipeWidth = Math.max(34, vw * (isNarrow ? 0.13 : 0.082));
+      var wipeEnv = wipeActive ? Math.sin(wipeU * Math.PI) : 0;
+
+      return {
+        variant: variant,
+        coolEnv: coolEnv,
+        warmStrength: warmStrength,
+        lightCenterX: lightCenterX,
+        shadowShiftX: shadowShiftX,
+        shadowAlpha: shadowAlpha,
+        oRimAlpha: oRimAlpha,
+        wipeActive: wipeActive,
+        wipeX: wipeX,
+        wipeWidth: wipeWidth,
+        wipeEnv: wipeEnv,
+        shrinkActive: t >= 3.74 && t < T_END,
+        shrinkU: shrinkU,
+        panes: panes
+      };
+    };
+
+    var getDotColor = function (t: number): string {
+      if (t < T_ABSORB_START) {
+        return 'rgb(245,245,242)';
+      }
+      if (t < T_ABSORB_END) {
+        var u = easeInOutCubic(clamp01((t - T_ABSORB_START) / (T_ABSORB_END - T_ABSORB_START)));
+        if (u < 0.45) {
+          return 'rgb(' + mixRgb(DOT_COLOR_WHITE, DOT_COLOR_WARM, u / 0.45) + ')';
+        }
+        return 'rgb(' + mixRgb(DOT_COLOR_WARM, DOT_COLOR_ACCENT, (u - 0.45) / 0.55) + ')';
+      }
+      return 'rgb(255,74,28)';
+    };
+
+    var drawDot = function (target: CanvasRenderingContext2D, dot: DotState, colorRgb: string) {
       if (dot.alpha <= 0.002 || dot.r <= 0.2) return;
       target.save();
       target.translate(dot.x, dot.y);
@@ -1628,7 +1794,8 @@ gsap.registerPlugin(ScrollTrigger);
       target.scale(dot.sx, dot.sy);
       target.beginPath();
       target.arc(0, 0, dot.r, 0, Math.PI * 2);
-      target.fillStyle = 'rgba(255,74,28,' + dot.alpha.toFixed(3) + ')';
+      var rgba = colorRgb.replace(/^rgb\(/, 'rgba(').replace(/\)$/, ',' + dot.alpha.toFixed(3) + ')');
+      target.fillStyle = rgba;
       target.fill();
       target.restore();
     };
@@ -1682,9 +1849,9 @@ gsap.registerPlugin(ScrollTrigger);
       var pivotY = g.oGlyph.holeCY;
       var unit = g.titleFontSize * 0.024;
 
-      if (t >= 0.94 && t < T_O_EXIT_OCCLUDED) {
-        scale = lerp(1, g.oHoldScale, easeOutCubic(clamp01((t - 0.94) / 0.14)));
-      } else if (t >= T_O_EXIT_OCCLUDED && t < 2.18) {
+      if (t >= 1.84 && t < T_O_EXIT_OCCLUDED) {
+        scale = lerp(1, g.oHoldScale, easeOutCubic(clamp01((t - 1.84) / 0.14)));
+      } else if (t >= T_O_EXIT_OCCLUDED && t < 3.16) {
         scale = lerp(g.oHoldScale, 1, easeInOutCubic(clamp01((t - T_O_EXIT_OCCLUDED) / 0.24)));
       }
 
@@ -1703,7 +1870,7 @@ gsap.registerPlugin(ScrollTrigger);
         sy = lerp(1, 0.78, du);
         sx = lerp(1, 1.09, du);
         ty = du * g.oGlyph.inkH * 0.05;
-      } else if (t >= T_O_DUCK_END && t < 2.18) {
+      } else if (t >= T_O_DUCK_END && t < 3.16) {
         var lu = clamp01((t - T_O_DUCK_END) / 0.33);
         pivotY = g.oGlyph.inkBottom;
         if (lu < 0.24) {
@@ -1725,7 +1892,7 @@ gsap.registerPlugin(ScrollTrigger);
 
     var getWState = function (t: number) {
       var dip = 0;
-      if (t >= T_W_HIT && t < 1.00) {
+      if (t >= T_W_HIT && t < T_W_HIT + 0.32) {
         var dt = t - T_W_HIT;
         if (dt < 0.055) {
           dip = easeOutQuad(dt / 0.055);
@@ -1746,8 +1913,8 @@ gsap.registerPlugin(ScrollTrigger);
         var au = easeInOutSine(clamp01((t - T_HOLD_DOMAIN) / (T_ANTICIP_END - T_HOLD_DOMAIN)));
         rot = 0.095 * au;
         tx = au * 0.035;
-      } else if (t >= T_S_LAUNCH && t < 0.50) {
-        var pu = clamp01((t - T_S_LAUNCH) / 0.20);
+      } else if (t >= T_S_LAUNCH && t < T_S_LAUNCH + 0.24) {
+        var pu = clamp01((t - T_S_LAUNCH) / 0.24);
         if (pu < 0.18) {
           var k = easeOutQuad(pu / 0.18);
           rot = lerp(0.095, 0.155, k);
@@ -2126,13 +2293,53 @@ gsap.registerPlugin(ScrollTrigger);
       };
     };
 
-    var drawDomainScene = function (context: CanvasRenderingContext2D, g: IntroGeometry, domO: number, t: number) {
+    var buildLitTextFill = function (context: CanvasRenderingContext2D, lf: LightFieldState, alpha: number): string | CanvasGradient {
+      if (alpha <= 0.002) return 'rgba(245,245,242,0)';
+      var baseArr: [number, number, number] = lf.variant === 'morning'
+        ? [236, 238, 236]
+        : (lf.variant === 'afternoon' ? [238, 228, 214] : [220, 228, 240]);
+      var warmArr: [number, number, number] = lf.variant === 'morning'
+        ? [255, 246, 226]
+        : (lf.variant === 'afternoon' ? [255, 228, 186] : [255, 230, 194]);
+      var base = lf.warmStrength < 0.02
+        ? ('rgba(' + baseArr[0] + ',' + baseArr[1] + ',' + baseArr[2] + ',' + alpha.toFixed(3) + ')')
+        : ('rgba(' + mixRgb(baseArr, [245, 245, 242], 0.45) + ',' + alpha.toFixed(3) + ')');
+      if (lf.warmStrength <= 0.02 || lf.panes.length === 0 || maskW <= 0) return base;
+
+      var grad = context.createLinearGradient(-maskOriginX, 0, Math.max(1, window.innerWidth) - maskOriginX, 0);
+      var vwSafe = Math.max(1, window.innerWidth);
+      var cNorm = clamp01(lf.lightCenterX / vwSafe);
+      var spread = 0.24;
+      var s0 = clamp01(cNorm - spread);
+      var s1 = clamp01(cNorm + spread);
+      var peak = mixRgb(baseArr, warmArr, Math.min(1, 0.35 + lf.warmStrength * 0.65));
+      var baseStr = 'rgba(' + baseArr[0] + ',' + baseArr[1] + ',' + baseArr[2] + ',' + alpha.toFixed(3) + ')';
+      var peakStr = 'rgba(' + peak + ',' + alpha.toFixed(3) + ')';
+      grad.addColorStop(0, baseStr);
+      if (s0 > 0.02) grad.addColorStop(s0, baseStr);
+      grad.addColorStop(cNorm, peakStr);
+      if (s1 < 0.98) grad.addColorStop(s1, baseStr);
+      grad.addColorStop(1, baseStr);
+      return grad;
+    };
+
+    var applyCastShadow = function (context: CanvasRenderingContext2D, lf: LightFieldState) {
+      if (lf.shadowAlpha <= 0.02) return;
+      context.shadowColor = 'rgba(6,8,12,' + lf.shadowAlpha.toFixed(3) + ')';
+      context.shadowBlur = 10;
+      context.shadowOffsetX = lf.shadowShiftX;
+      context.shadowOffsetY = 4;
+    };
+
+    var drawDomainScene = function (context: CanvasRenderingContext2D, g: IntroGeometry, domO: number, t: number, lf: LightFieldState) {
       if (domO <= 0.002) return;
-      var fill = 'rgba(245,245,242,' + domO.toFixed(3) + ')';
+      var fill = buildLitTextFill(context, lf, domO);
       var d = g.domain;
       var s = d.sGlyph;
       var sState = getSGlyphState(t);
 
+      context.save();
+      applyCastShadow(context, lf);
       drawGlyphText(context, d.leftText, d.leftX, d.baselineY, d.font, 'alphabetic', fill, d.letterSpacing);
 
       context.save();
@@ -2145,14 +2352,17 @@ gsap.registerPlugin(ScrollTrigger);
       context.restore();
 
       drawGlyphText(context, s.afterText, s.afterX, d.baselineY, d.font, 'alphabetic', fill, d.letterSpacing);
+      context.restore();
     };
 
     var drawOGlyphAndOccludedDot = function (
       context: CanvasRenderingContext2D,
       g: IntroGeometry,
-      fill: string,
+      fill: string | CanvasGradient,
       t: number,
-      dot: DotState
+      dot: DotState,
+      dotColor: string,
+      lf: LightFieldState
     ) {
       var o = g.oGlyph;
       var oState = getOState(g, t);
@@ -2167,12 +2377,98 @@ gsap.registerPlugin(ScrollTrigger);
         context.beginPath();
         context.ellipse(o.holeCX, o.holeCY, o.inkW * 0.44, o.inkH * 0.44, 0, 0, Math.PI * 2);
         context.clip();
-        drawDot(context, dot);
+        if (lf.oRimAlpha > 0.01) {
+          var rimGrad = context.createRadialGradient(
+            o.holeCX + o.holeW * 0.24, o.holeCY + o.holeH * 0.16, 1,
+            o.holeCX + o.holeW * 0.08, o.holeCY, Math.max(o.holeW, o.holeH) * 0.72
+          );
+          var rimRgb = lf.variant === 'morning' ? '255,240,206' : (lf.variant === 'afternoon' ? '255,212,148' : '255,194,122');
+          rimGrad.addColorStop(0, 'rgba(' + rimRgb + ',' + (0.48 * lf.oRimAlpha).toFixed(3) + ')');
+          rimGrad.addColorStop(0.65, 'rgba(' + rimRgb + ',' + (0.14 * lf.oRimAlpha).toFixed(3) + ')');
+          rimGrad.addColorStop(1, 'rgba(' + rimRgb + ',0)');
+          context.fillStyle = rimGrad;
+          context.fillRect(o.holeLeft - o.inkW * 0.2, o.holeTop - o.inkH * 0.2, o.holeW + o.inkW * 0.4, o.holeH + o.inkH * 0.4);
+        }
+        drawDot(context, dot, dotColor);
         context.restore();
       }
 
+      context.save();
+      applyCastShadow(context, lf);
       drawGlyphText(context, o.char, o.charX, o.drawY, o.font, o.baseline, fill, o.letterSpacing);
       context.restore();
+
+      // Subtle warm highlight crescent on the inner-right rim when the second carriage illuminates 'o'.
+      if (lf.oRimAlpha > 0.02) {
+        context.save();
+        context.beginPath();
+        context.ellipse(o.holeCX, o.holeCY, o.holeW * 0.49, o.holeH * 0.49, 0, -0.78, 0.92);
+        context.strokeStyle = 'rgba(255,204,136,' + (0.62 * lf.oRimAlpha).toFixed(3) + ')';
+        context.lineWidth = Math.max(1.5, g.titleFontSize * 0.022);
+        context.lineCap = 'round';
+        context.stroke();
+        context.restore();
+      }
+
+      context.restore();
+    };
+
+    var drawHeadlineForIntro = function (context: CanvasRenderingContext2D, g: IntroGeometry, fill: string | CanvasGradient, t: number, dot: DotState, dotColor: string, lf: LightFieldState) {
+      var line0 = textCache[0];
+      var line1 = textCache[1];
+      var line2 = textCache[2];
+      var w = g.wGlyph;
+      var o = g.oGlyph;
+      var wDip = getWState(t);
+
+      // Line 0: isolate 'w' so only the hit left side dips deeper.
+      context.save();
+      applyCastShadow(context, lf);
+      drawGlyphText(context, w.beforeText, w.lineLeft, line0.y, line0.font, 'top', fill, line0.letterSpacing);
+      if (Math.abs(wDip) > 0.001) {
+        context.save();
+        var wx = w.inkRight;
+        var wy = w.inkBottom;
+        var skewMag = g.isNarrow ? 0.20 : 0.14;
+        var compMag = g.isNarrow ? 0.18 : 0.13;
+        context.translate(wx, wy);
+        context.transform(1 + wDip * 0.06, -wDip * skewMag, 0, 1 - wDip * compMag, 0, wDip * w.inkH * 0.02);
+        context.translate(-wx, -wy);
+        drawGlyphText(context, w.char, w.charX, w.drawY, w.font, w.baseline, fill, w.letterSpacing);
+        context.restore();
+      } else {
+        drawGlyphText(context, w.char, w.charX, w.drawY, w.font, w.baseline, fill, w.letterSpacing);
+      }
+      drawGlyphText(context, w.afterText, w.afterX, line0.y, line0.font, 'top', fill, line0.letterSpacing);
+      context.restore();
+
+      // Line 1: isolate 'o' so the dot clips behind its inner rim while trapped.
+      context.save();
+      applyCastShadow(context, lf);
+      drawGlyphText(context, o.beforeText, o.lineLeft, line1.y, line1.font, 'top', fill, line1.letterSpacing);
+      context.restore();
+      drawOGlyphAndOccludedDot(context, g, fill, t, dot, dotColor, lf);
+      context.save();
+      applyCastShadow(context, lf);
+      drawGlyphText(context, o.afterText, o.afterX, line1.y, line1.font, 'top', fill, line1.letterSpacing);
+      context.restore();
+
+      // Line 2: keep the final period hidden until the dot settles and blooms.
+      var line2Base = line2.text.endsWith('.') ? line2.text.slice(0, -1) : line2.text;
+      var line2Left = o.lineLeft;
+      context.save();
+      context.font = line2.font;
+      applyCanvasLetterSpacing(context, line2.letterSpacing);
+      line2Left = line2.align === 'center' ? (line2.x - context.measureText(line2.text).width * 0.5) : line2.x;
+      context.restore();
+      context.save();
+      applyCastShadow(context, lf);
+      drawGlyphText(context, line2Base, line2Left, line2.y, line2.font, 'top', fill, line2.letterSpacing);
+      context.restore();
+    };
+
+    var getWipeHalfSkew = function (vw: number, variant: AmbientVariant, isNarrow: boolean): number {
+      return isNarrow ? vw * 0.03 : (variant === 'afternoon' ? vw * 0.11 : vw * 0.045);
     };
 
     var drawIntroFrame = function (context: CanvasRenderingContext2D, t: number) {
@@ -2183,55 +2479,53 @@ gsap.registerPlugin(ScrollTrigger);
         startVideoPlayback();
       }
 
-      var domO = t <= T_ANTICIP_END ? 1 : (1 - clamp01((t - T_ANTICIP_END) / 0.11));
-      var headlineAlpha = t <= 0.37 ? 0 : easeOutCubic(clamp01((t - 0.37) / 0.15));
-      var bloomU = t <= T_VIDEO_REVEAL ? 0 : easeOutCubic(clamp01((t - T_VIDEO_REVEAL) / (T_END - T_VIDEO_REVEAL)));
+      var variant = ambientMetrics ? ambientMetrics.variant : resolveWibAmbientVariant();
+      var vw = ambientMetrics ? ambientMetrics.vw : window.innerWidth;
+      var lf = getLightField(vw, t, variant, g.isNarrow);
       var dot = computeDotState(g, t);
-      var wDip = getWState(t);
+      var dotColor = getDotColor(t);
+      var bloomU = t <= T_VIDEO_REVEAL ? 0 : easeOutCubic(clamp01((t - T_VIDEO_REVEAL) / (T_END - T_VIDEO_REVEAL)));
 
       context.save();
       context.translate(maskOriginX, maskOriginY);
 
-      if (headlineAlpha > 0.002) {
-        var fill = 'rgba(245,245,242,' + headlineAlpha.toFixed(3) + ')';
-        var line0 = textCache[0];
-        var line1 = textCache[1];
-        var line2 = textCache[2];
-        var w = g.wGlyph;
-        var o = g.oGlyph;
+      if (t < T_WIPE_START) {
+        drawDomainScene(context, g, 1, t, lf);
+      } else if (t <= T_WIPE_END) {
+        var halfSkew = getWipeHalfSkew(vw, variant, g.isNarrow);
+        var wipeTopLocalX = (lf.wipeX + halfSkew) - maskOriginX;
+        var wipeBotLocalX = (lf.wipeX - halfSkew) - maskOriginX;
+        var vwLeft = -maskOriginX - 48;
+        var vwRight = vw - maskOriginX + 48;
+        var vhTop = -maskOriginY;
+        var vhBot = window.innerHeight - maskOriginY;
 
-        // Line 0: isolate 'w' so only the hit left side dips deeper.
-        drawGlyphText(context, w.beforeText, w.lineLeft, line0.y, line0.font, 'top', fill, line0.letterSpacing);
-        if (Math.abs(wDip) > 0.001) {
-          context.save();
-          var wx = w.inkRight;
-          var wy = w.inkBottom;
-          var skewMag = g.isNarrow ? 0.20 : 0.14;
-          var compMag = g.isNarrow ? 0.18 : 0.13;
-          context.translate(wx, wy);
-          context.transform(1 + wDip * 0.06, -wDip * skewMag, 0, 1 - wDip * compMag, 0, wDip * w.inkH * 0.02);
-          context.translate(-wx, -wy);
-          drawGlyphText(context, w.char, w.charX, w.drawY, w.font, w.baseline, fill, w.letterSpacing);
-          context.restore();
-        } else {
-          drawGlyphText(context, w.char, w.charX, w.drawY, w.font, w.baseline, fill, w.letterSpacing);
-        }
-        drawGlyphText(context, w.afterText, w.afterX, line0.y, line0.font, 'top', fill, line0.letterSpacing);
-
-        // Line 1: isolate 'o' so the dot clips behind its inner rim while trapped.
-        drawGlyphText(context, o.beforeText, o.lineLeft, line1.y, line1.font, 'top', fill, line1.letterSpacing);
-        drawOGlyphAndOccludedDot(context, g, fill, t, dot);
-        drawGlyphText(context, o.afterText, o.afterX, line1.y, line1.font, 'top', fill, line1.letterSpacing);
-
-        // Line 2: keep the final period hidden until the dot settles and blooms.
-        var line2Base = line2.text.endsWith('.') ? line2.text.slice(0, -1) : line2.text;
-        var line2Left = o.lineLeft;
+        // Slanted clip matches the passing mullion shadow angle so the swap stays hidden inside it.
         context.save();
-        context.font = line2.font;
-        applyCanvasLetterSpacing(context, line2.letterSpacing);
-        line2Left = line2.align === 'center' ? (line2.x - context.measureText(line2.text).width * 0.5) : line2.x;
+        context.beginPath();
+        context.moveTo(vwLeft, vhTop);
+        context.lineTo(wipeTopLocalX, vhTop);
+        context.lineTo(wipeBotLocalX, vhBot);
+        context.lineTo(vwLeft, vhBot);
+        context.closePath();
+        context.clip();
+        drawDomainScene(context, g, 1, t, lf);
         context.restore();
-        drawGlyphText(context, line2Base, line2Left, line2.y, line2.font, 'top', fill, line2.letterSpacing);
+
+        context.save();
+        context.beginPath();
+        context.moveTo(wipeTopLocalX, vhTop);
+        context.lineTo(vwRight, vhTop);
+        context.lineTo(vwRight, vhBot);
+        context.lineTo(wipeBotLocalX, vhBot);
+        context.closePath();
+        context.clip();
+        var wipeFill = buildLitTextFill(context, lf, 1);
+        drawHeadlineForIntro(context, g, wipeFill, t, dot, dotColor, lf);
+        context.restore();
+      } else {
+        var headFill = buildLitTextFill(context, lf, 1);
+        drawHeadlineForIntro(context, g, headFill, t, dot, dotColor, lf);
       }
 
       if (bloomU > 0.002) {
@@ -2259,26 +2553,37 @@ gsap.registerPlugin(ScrollTrigger);
         }
       }
 
-      drawDomainScene(context, g, domO, t);
       drawPencilTicks(context, g.wGlyph, g.titleFontSize, t);
 
+      // Brief specular flare as the warm beam turns the white domain dot orange.
+      if (t >= T_ABSORB_START + 0.08 && t <= T_ABSORB_END + 0.06) {
+        var flareU = Math.sin(clamp01((t - (T_ABSORB_START + 0.08)) / (T_ABSORB_END - T_ABSORB_START - 0.02)) * Math.PI);
+        if (flareU > 0.02) {
+          context.save();
+          var fr = dot.r * (2.6 + flareU * 1.2);
+          var fGrad = context.createRadialGradient(dot.x, dot.y, dot.r * 0.4, dot.x, dot.y, fr);
+          fGrad.addColorStop(0, 'rgba(255,148,84,' + (0.34 * flareU).toFixed(3) + ')');
+          fGrad.addColorStop(0.55, 'rgba(255,96,42,' + (0.12 * flareU).toFixed(3) + ')');
+          fGrad.addColorStop(1, 'rgba(255,74,28,0)');
+          context.fillStyle = fGrad;
+          context.beginPath();
+          context.arc(dot.x, dot.y, fr, 0, Math.PI * 2);
+          context.fill();
+          context.restore();
+        }
+      }
+
       if (!dot.inO) {
-        drawDot(context, dot);
+        drawDot(context, dot, dotColor);
       }
 
       context.restore();
     };
 
-    var drawCornerWash = function (target: CanvasRenderingContext2D, vw: number, vh: number, r: number, g: number, b: number, alpha: number, radiusScale: number) {
-      if (alpha <= 0.001) return;
-      var rad = Math.max(vw, vh) * radiusScale;
-      var grad = target.createRadialGradient(vw * 1.02, -vh * 0.04, 0, vw * 1.02, -vh * 0.04, rad);
-      grad.addColorStop(0, 'rgba(' + r + ',' + g + ',' + b + ',' + alpha.toFixed(4) + ')');
-      grad.addColorStop(0.55, 'rgba(' + r + ',' + g + ',' + b + ',' + (alpha * 0.36).toFixed(4) + ')');
-      grad.addColorStop(1, 'rgba(' + r + ',' + g + ',' + b + ',0)');
-      target.fillStyle = grad;
-      target.fillRect(vw * 0.25, 0, vw * 0.75, vh * 0.75);
-    };
+    var ambientScratch = document.createElement('canvas');
+    ambientScratch.width = 256;
+    ambientScratch.height = 96;
+    var ambientScratchCtx = ambientScratch.getContext('2d', { alpha: true });
 
     var traceLeafTip = function (
       target: CanvasRenderingContext2D,
@@ -2301,153 +2606,47 @@ gsap.registerPlugin(ScrollTrigger);
       target.restore();
     };
 
-    var drawTopRightWindowGobo = function (target: CanvasRenderingContext2D, m: AmbientMetrics, t: number) {
-      var envIn = easeOutCubic(clamp01((t + 0.06) / 0.46));
-      var holdFade = m.variant === 'afternoon'
-        ? (1 - 0.18 * easeInOutSine(clamp01((t - 0.90) / 1.40)))
-        : (1 - 0.24 * easeInOutSine(clamp01((t - 1.00) / 1.30)));
-      var envOut = 1 - easeInOutCubic(clamp01((t - 2.30) / 0.70));
-      var env = envIn * holdFade * envOut;
-      if (env <= 0.002) return;
+    var DUST_SEEDS = [
+      { x: 0.12, y: 0.18, r: 1.4, vx: -0.022, vy: 0.008, a: 0.14 },
+      { x: 0.28, y: 0.34, r: 1.1, vx: -0.018, vy: -0.005, a: 0.11 },
+      { x: 0.41, y: 0.24, r: 1.7, vx: -0.028, vy: 0.006, a: 0.12 },
+      { x: 0.56, y: 0.52, r: 1.2, vx: -0.016, vy: -0.007, a: 0.10 },
+      { x: 0.68, y: 0.29, r: 1.5, vx: -0.025, vy: 0.004, a: 0.13 },
+      { x: 0.79, y: 0.64, r: 1.3, vx: -0.020, vy: -0.006, a: 0.11 },
+      { x: 0.88, y: 0.41, r: 1.1, vx: -0.024, vy: 0.005, a: 0.09 },
+      { x: 0.35, y: 0.72, r: 1.4, vx: -0.019, vy: 0.003, a: 0.10 }
+    ];
 
+    var drawRoomWash = function (target: CanvasRenderingContext2D, m: AmbientMetrics, lf: LightFieldState) {
+      if (lf.coolEnv <= 0.002) return;
       var vw = m.vw;
       var vh = m.vh;
-      if (m.isNarrow) {
-        if (m.variant === 'morning') {
-          drawCornerWash(target, vw, vh, 246, 232, 204, 0.055 * env, 0.42);
-        } else if (m.variant === 'afternoon') {
-          drawCornerWash(target, vw, vh, 255, 214, 158, 0.060 * env, 0.44);
-        } else {
-          drawCornerWash(target, vw, vh, 198, 212, 234, 0.045 * env, 0.40);
-        }
-        return;
-      }
+      var rgb = m.variant === 'morning'
+        ? '52,70,84'
+        : (m.variant === 'afternoon' ? '72,46,24' : '22,44,82');
+      var peak = m.variant === 'morning'
+        ? 0.22
+        : (m.variant === 'afternoon' ? 0.20 : 0.32);
 
-      var baseRgb = m.variant === 'morning'
-        ? '250,236,208'
-        : (m.variant === 'afternoon' ? '255,214,158' : '200,214,236');
-      var baseAlpha = m.variant === 'morning'
-        ? 0.092
-        : (m.variant === 'afternoon' ? 0.102 : 0.080);
-
-      // Ambient corner falloff behind the projected window panes.
-      if (m.variant === 'morning') {
-        drawCornerWash(target, vw, vh, 248, 236, 214, 0.058 * env, 0.44);
-      } else if (m.variant === 'afternoon') {
-        drawCornerWash(target, vw, vh, 255, 208, 148, 0.062 * env, 0.50);
-      } else {
-        drawCornerWash(target, vw, vh, 194, 210, 234, 0.052 * env, 0.44);
-      }
-
-      var originX = vw * 1.03;
-      var originY = -vh * 0.04;
-      var reach = m.variant === 'afternoon' ? 1.18 : 1.0;
-
-      // Project a 2x2 window frame with mullion gaps or slanted afternoon streaks.
-      target.save();
-      target.beginPath();
-
-      var addQuad = function (x0: number, y0: number, x1: number, y1: number, x2: number, y2: number, x3: number, y3: number) {
-        target.moveTo(x0, y0);
-        target.lineTo(x1, y1);
-        target.lineTo(x2, y2);
-        target.lineTo(x3, y3);
-        target.closePath();
-      };
-
-      if (m.variant === 'afternoon') {
-        // Long slanted sun streaks entering from offscreen top-right.
-        for (var si = 0; si < 3; si++) {
-          var sTopX = vw * (0.76 + si * 0.095);
-          var sWidth = vw * (0.046 + (si === 1 ? 0.018 : 0));
-          var sLenX = vw * (0.31 * reach);
-          var sLenY = vh * (0.43 * reach + si * 0.03);
-          addQuad(
-            sTopX, -vh * 0.03,
-            sTopX + sWidth, -vh * 0.03,
-            sTopX + sWidth - sLenX, sLenY,
-            sTopX - sLenX, sLenY
-          );
-        }
-      } else {
-        // 2x2 angled window panes with dark kusen gaps separating them.
-        var ux = -vw * 0.25;
-        var uy = vh * 0.29;
-        var vx = vw * 0.135;
-        var vy = vh * 0.085;
-        var gapU = 0.07;
-        var gapV = 0.09;
-        var paneOriginX = vw * 0.77;
-        var paneOriginY = -vh * 0.05;
-        var pt = function (pu: number, pv: number) {
-          return {
-            x: paneOriginX + ux * pu + vx * pv,
-            y: paneOriginY + uy * pu + vy * pv
-          };
-        };
-        var uRanges = [[0.0, 0.56], [0.56 + gapU, 1.18]];
-        var vRanges = [[0.0, 0.90], [0.90 + gapV, 1.92]];
-        for (var ui = 0; ui < uRanges.length; ui++) {
-          for (var vi = 0; vi < vRanges.length; vi++) {
-            var p0 = pt(uRanges[ui][0], vRanges[vi][0]);
-            var p1 = pt(uRanges[ui][0], vRanges[vi][1]);
-            var p2 = pt(uRanges[ui][1], vRanges[vi][1]);
-            var p3 = pt(uRanges[ui][1], vRanges[vi][0]);
-            addQuad(p0.x, p0.y, p1.x, p1.y, p2.x, p2.y, p3.x, p3.y);
-          }
-        }
-      }
-
-      target.clip();
-
-      var beamGrad = target.createLinearGradient(originX, originY, vw * (m.variant === 'afternoon' ? 0.44 : 0.56), vh * (m.variant === 'afternoon' ? 0.56 : 0.48));
-      beamGrad.addColorStop(0, 'rgba(' + baseRgb + ',' + (baseAlpha * env).toFixed(4) + ')');
-      beamGrad.addColorStop(0.45, 'rgba(' + baseRgb + ',' + (baseAlpha * 0.62 * env).toFixed(4) + ')');
-      beamGrad.addColorStop(0.82, 'rgba(' + baseRgb + ',' + (baseAlpha * 0.16 * env).toFixed(4) + ')');
-      beamGrad.addColorStop(1, 'rgba(' + baseRgb + ',0)');
-      target.fillStyle = beamGrad;
-      target.fillRect(vw * 0.35, 0, vw * 0.65, vh * 0.72);
-
-      // Cut out swaying leaf-tip silhouettes from the light beam so shadows never look darker than the room.
-      var leafStrength = m.variant === 'morning' ? 0.62 : (m.variant === 'afternoon' ? 0.40 : 0.54);
-      target.globalCompositeOperation = 'destination-out';
-      target.fillStyle = 'rgba(0,0,0,' + (leafStrength * Math.min(1, env * 1.1)).toFixed(3) + ')';
-      var sway1 = Math.sin(t * 1.45 + 0.2) * 0.036;
-      var sway2 = Math.sin(t * 1.05 + 1.4) * 0.030;
-      var leafScale = Math.min(vw * 0.17, vh * 0.26);
-
-      if (m.variant === 'afternoon') {
-        traceLeafTip(target, vw * 1.01, -vh * 0.015, 2.18 + sway1, leafScale * 1.08, leafScale * 0.105, -leafScale * 0.11);
-        traceLeafTip(target, vw * 1.03, vh * 0.115, 2.58 + sway2, leafScale * 0.92, leafScale * 0.088, -leafScale * 0.08);
-      } else {
-        traceLeafTip(target, vw * 1.00, -vh * 0.020, 2.12 + sway1, leafScale * 1.12, leafScale * 0.112, -leafScale * 0.12);
-        traceLeafTip(target, vw * 1.03, vh * 0.095, 2.66 + sway2, leafScale * 0.96, leafScale * 0.092, leafScale * 0.08);
-        if (m.variant === 'morning') {
-          var sway3 = Math.sin(t * 1.25 + 2.5) * 0.026;
-          traceLeafTip(target, vw * 0.92, -vh * 0.035, 1.98 + sway3, leafScale * 0.88, leafScale * 0.085, -leafScale * 0.09);
-        }
-      }
-
-      target.restore();
+      var grad = target.createRadialGradient(vw * 0.72, vh * 0.18, 0, vw * 0.52, vh * 0.46, Math.max(vw, vh) * 0.96);
+      grad.addColorStop(0, 'rgba(' + rgb + ',' + (peak * lf.coolEnv).toFixed(4) + ')');
+      grad.addColorStop(0.58, 'rgba(' + rgb + ',' + (peak * 0.74 * lf.coolEnv).toFixed(4) + ')');
+      grad.addColorStop(1, 'rgba(' + rgb + ',' + (peak * 0.42 * lf.coolEnv).toFixed(4) + ')');
+      target.fillStyle = grad;
+      target.fillRect(0, 0, vw, vh);
     };
 
-    var ambientScratch = document.createElement('canvas');
-    ambientScratch.width = 256;
-    ambientScratch.height = 96;
-    var ambientScratchCtx = ambientScratch.getContext('2d', { alpha: true });
-
-    var drawFeatheredWindow = function (
+    var drawFullHeightLightPane = function (
       target: CanvasRenderingContext2D,
       x: number,
       w: number,
-      topY: number,
-      botY: number,
+      vh: number,
       skewX: number,
       rgb: string,
-      alpha: number
+      alpha: number,
+      metaBandY: number
     ) {
       if (alpha <= 0.001 || w <= 2 || x + w + Math.abs(skewX) < -24 || x - Math.abs(skewX) > target.canvas.width + 24) return;
-      var h = Math.max(8, botY - topY);
       var drawX = Math.min(x, x + skewX);
       var drawW = w + Math.abs(skewX);
 
@@ -2466,9 +2665,9 @@ gsap.registerPlugin(ScrollTrigger);
 
         var gradH = ambientScratchCtx.createLinearGradient(0, 0, sw, 0);
         gradH.addColorStop(0, 'rgba(' + rgb + ',0)');
-        gradH.addColorStop(0.18, 'rgba(' + rgb + ',' + alpha.toFixed(4) + ')');
-        gradH.addColorStop(0.50, 'rgba(' + rgb + ',' + (alpha * 1.06).toFixed(4) + ')');
-        gradH.addColorStop(0.82, 'rgba(' + rgb + ',' + alpha.toFixed(4) + ')');
+        gradH.addColorStop(0.16, 'rgba(' + rgb + ',' + (alpha * 0.92).toFixed(4) + ')');
+        gradH.addColorStop(0.50, 'rgba(' + rgb + ',' + alpha.toFixed(4) + ')');
+        gradH.addColorStop(0.84, 'rgba(' + rgb + ',' + (alpha * 0.92).toFixed(4) + ')');
         gradH.addColorStop(1, 'rgba(' + rgb + ',0)');
 
         ambientScratchCtx.beginPath();
@@ -2480,142 +2679,225 @@ gsap.registerPlugin(ScrollTrigger);
         ambientScratchCtx.fillStyle = gradH;
         ambientScratchCtx.fill();
 
+        // Keep one continuous shaft from top edge through headline down behind the meta bar.
         ambientScratchCtx.globalCompositeOperation = 'destination-in';
+        var metaStop = clamp01(metaBandY / Math.max(1, vh));
         var gradV = ambientScratchCtx.createLinearGradient(0, 0, 0, sh);
-        gradV.addColorStop(0, 'rgba(0,0,0,0)');
-        gradV.addColorStop(0.24, 'rgba(0,0,0,0.88)');
-        gradV.addColorStop(0.58, 'rgba(0,0,0,1)');
-        gradV.addColorStop(0.84, 'rgba(0,0,0,0.70)');
-        gradV.addColorStop(1, 'rgba(0,0,0,0)');
+        gradV.addColorStop(0, 'rgba(0,0,0,0.22)');
+        gradV.addColorStop(0.18, 'rgba(0,0,0,0.68)');
+        gradV.addColorStop(0.46, 'rgba(0,0,0,0.92)');
+        gradV.addColorStop(Math.min(0.92, metaStop), 'rgba(0,0,0,1)');
+        gradV.addColorStop(1, 'rgba(0,0,0,0.52)');
         ambientScratchCtx.fillStyle = gradV;
         ambientScratchCtx.fillRect(0, 0, sw, sh);
         ambientScratchCtx.restore();
 
-        target.drawImage(ambientScratch, drawX, topY, drawW, h);
+        target.drawImage(ambientScratch, drawX, 0, drawW, vh);
         return;
       }
 
-      var fallbackV = target.createLinearGradient(0, topY, 0, botY);
-      fallbackV.addColorStop(0, 'rgba(' + rgb + ',0)');
-      fallbackV.addColorStop(0.55, 'rgba(' + rgb + ',' + alpha.toFixed(4) + ')');
-      fallbackV.addColorStop(1, 'rgba(' + rgb + ',0)');
+      var fallback = target.createLinearGradient(0, 0, 0, vh);
+      fallback.addColorStop(0, 'rgba(' + rgb + ',' + (alpha * 0.2).toFixed(4) + ')');
+      fallback.addColorStop(0.5, 'rgba(' + rgb + ',' + alpha.toFixed(4) + ')');
+      fallback.addColorStop(1, 'rgba(' + rgb + ',' + (alpha * 0.5).toFixed(4) + ')');
       target.save();
       target.beginPath();
-      target.moveTo(x + skewX, topY);
-      target.lineTo(x + w + skewX, topY);
-      target.lineTo(x + w, botY);
-      target.lineTo(x, botY);
+      target.moveTo(x + skewX, 0);
+      target.lineTo(x + w + skewX, 0);
+      target.lineTo(x + w, vh);
+      target.lineTo(x, vh);
       target.closePath();
-      target.fillStyle = fallbackV;
+      target.fillStyle = fallback;
       target.fill();
       target.restore();
     };
 
-    var drawBottomAmbience = function (target: CanvasRenderingContext2D, m: AmbientMetrics, t: number) {
-      if (t < 0.36 || t > 2.98) return;
+    var drawDustGlints = function (target: CanvasRenderingContext2D, m: AmbientMetrics, lf: LightFieldState, t: number) {
+      if (m.isNarrow || lf.warmStrength < 0.08 || lf.panes.length === 0) return;
       var vw = m.vw;
-      var topY = m.bandTop;
-      var botY = m.bandBottom;
-      var bandH = Math.max(24, botY - topY);
-
-      var fadeIn = easeOutCubic(clamp01((t - 0.36) / 0.20));
-      var fadeOut = 1 - easeInOutCubic(clamp01((t - 2.55) / 0.42));
-      var env = fadeIn * fadeOut;
-      if (env <= 0.002) return;
-
-      if (m.isNarrow) {
-        // Mobile: one thin subtle light band sweeping along the bottom edge.
-        var lead = 1.00 - 0.74 * (t - 0.40);
-        var stripW = vw * 0.72;
-        var sx = lead * vw;
-        var rgbMob = m.variant === 'morning'
-          ? '245,232,208'
-          : (m.variant === 'afternoon' ? '255,214,158' : '255,194,122');
-        var peakMob = m.variant === 'night' ? 0.085 : 0.068;
-
-        // Quiet dip during stuck-in-o stillness (1.08 - 1.30s).
-        var pauseDip = (t >= 1.02 && t <= 1.38)
-          ? (1 - 0.74 * Math.sin(clamp01((t - 1.02) / 0.36) * Math.PI))
-          : 1;
-        drawFeatheredWindow(target, sx, stripW, topY + bandH * 0.14, botY - bandH * 0.06, bandH * 0.25, rgbMob, peakMob * env * pauseDip);
-        return;
-      }
-
-      if (m.variant === 'morning') {
-        var mLead = 1.05 - 1.24 * (t - 0.40);
-        var mx = mLead * vw;
-        var mw = vw * 0.92;
-        var mCalm = (t >= 1.02 && t <= 1.38)
-          ? (1 - 0.42 * Math.sin(clamp01((t - 1.02) / 0.36) * Math.PI))
-          : 1;
-        drawFeatheredWindow(target, mx, mw, topY + bandH * 0.14, botY, bandH * 0.25, '246,236,214', 0.068 * env * mCalm);
-        return;
-      }
-
-      if (m.variant === 'afternoon') {
-        var aLead = 1.02 - 1.18 * (t - 0.40);
-        var aPanes = [
-          { off: 0.00, w: 0.30, a: 0.068 },
-          { off: 0.72, w: 0.36, a: 0.082 },
-          { off: 1.20, w: 0.26, a: 0.054 }
-        ];
-        for (var ai = 0; ai < aPanes.length; ai++) {
-          var ap = aPanes[ai];
-          drawFeatheredWindow(target, (aLead + ap.off) * vw, ap.w * vw, topY + bandH * 0.06, botY, bandH * 0.42, '255,212,154', ap.a * env);
+      var vh = m.vh;
+      var rgb = m.variant === 'morning' ? '255,244,218' : (m.variant === 'afternoon' ? '255,222,172' : '255,212,158');
+      for (var i = 0; i < DUST_SEEDS.length; i++) {
+        var d = DUST_SEEDS[i];
+        var dx = ((d.x + d.vx * t) % 1 + 1) % 1 * vw;
+        var dy = ((d.y + d.vy * t) % 1 + 1) % 1 * vh;
+        // Only reveal specks caught inside an active lit carriage pane.
+        var lit = 0;
+        for (var p = 0; p < lf.panes.length; p++) {
+          var pane = lf.panes[p];
+          if (!pane.cool && dx >= pane.x && dx <= pane.x + pane.w) {
+            var centerDist = Math.abs((dx - pane.x) / Math.max(1, pane.w) - 0.5) * 2;
+            lit = Math.max(lit, pane.intensity * (1 - centerDist * centerDist));
+          }
         }
-        return;
+        if (lit <= 0.12) continue;
+        target.fillStyle = 'rgba(' + rgb + ',' + (d.a * lit).toFixed(4) + ')';
+        target.beginPath();
+        target.arc(dx, dy, d.r, 0, Math.PI * 2);
+        target.fill();
       }
+    };
 
-      // Night default: passing train window reflections sweeping right-to-left.
-      // Gap (0.44..0.88) crosses viewport center right during stuck-in-o stillness (1.08-1.30s).
-      var leadX = 1.00 - 1.42 * (t - 0.40);
-      var skew = bandH * 0.26;
-      var trainTop = topY + bandH * 0.08;
-      var trainBot = botY - bandH * 0.04;
+    var drawWindowCornerAndLeaves = function (target: CanvasRenderingContext2D, m: AmbientMetrics, lf: LightFieldState, t: number) {
+      if (m.isNarrow || lf.coolEnv <= 0.02) return;
+      var vw = m.vw;
+      var vh = m.vh;
+      var beamScale = (0.38 + 0.62 * lf.warmStrength) * lf.coolEnv;
+      var baseRgb = m.variant === 'morning'
+        ? '250,236,208'
+        : (m.variant === 'afternoon' ? '255,214,158' : '202,216,238');
+      var baseAlpha = m.variant === 'morning'
+        ? 0.085
+        : (m.variant === 'afternoon' ? 0.095 : 0.068);
 
-      var windows = [
-        // Carriage 1: dim night panes entering from 0.40s.
-        { off: 0.00, w: 0.12, rgb: '192,208,228', a: 0.050 },
-        { off: 0.16, w: 0.12, rgb: '176,192,214', a: 0.036 },
-        { off: 0.32, w: 0.12, rgb: '214,200,180', a: 0.058 },
-        // Inter-carriage gap: 0.44..0.88 (44vw wide calm break during stuck-in-o stillness).
-        // Carriage 2: warmer-lit carriage mixed with dim panes.
-        { off: 0.88, w: 0.12, rgb: '188,202,222', a: 0.042 },
-        { off: 1.04, w: 0.16, rgb: '255,190,118', a: 0.105 },
-        { off: 1.24, w: 0.16, rgb: '255,202,138', a: 0.092 },
-        { off: 1.44, w: 0.14, rgb: '188,200,218', a: 0.044 },
-        { off: 1.62, w: 0.16, rgb: '255,186,108', a: 0.074 },
-        { off: 1.82, w: 0.14, rgb: '170,182,198', a: 0.028 },
-        { off: 2.02, w: 0.19, rgb: '240,190,132', a: 0.062 }
-      ];
-
-      // Subtle continuous under-carriage reflection rail, broken across the gap.
-      var drawRail = function (startOff: number, endOff: number, rgb: string, alpha: number) {
-        var rx = (leadX + startOff) * vw;
-        var rw = (endOff - startOff) * vw;
-        if (rx + rw < 0 || rx > vw) return;
-        var rGrad = target.createLinearGradient(rx, 0, rx + rw, 0);
-        rGrad.addColorStop(0, 'rgba(' + rgb + ',0)');
-        rGrad.addColorStop(0.10, 'rgba(' + rgb + ',' + (alpha * env).toFixed(4) + ')');
-        rGrad.addColorStop(0.90, 'rgba(' + rgb + ',' + (alpha * env).toFixed(4) + ')');
-        rGrad.addColorStop(1, 'rgba(' + rgb + ',0)');
-        target.fillStyle = rGrad;
-        target.fillRect(Math.max(0, rx), trainBot - 16, Math.min(vw, rx + rw) - Math.max(0, rx), 10);
+      // Gentle window-frame corner shadow anchoring the offscreen room.
+      target.save();
+      target.beginPath();
+      var addQuad = function (x0: number, y0: number, x1: number, y1: number, x2: number, y2: number, x3: number, y3: number) {
+        target.moveTo(x0, y0);
+        target.lineTo(x1, y1);
+        target.lineTo(x2, y2);
+        target.lineTo(x3, y3);
+        target.closePath();
       };
-      drawRail(-0.01, 0.45, '196,210,228', 0.022);
-      drawRail(0.87, 2.22, '255,196,128', 0.030);
-
-      for (var wi = 0; wi < windows.length; wi++) {
-        var win = windows[wi];
-        drawFeatheredWindow(target, (leadX + win.off) * vw, win.w * vw, trainTop, trainBot, skew, win.rgb, win.a * env);
+      if (m.variant === 'afternoon') {
+        for (var si = 0; si < 3; si++) {
+          var sTopX = vw * (0.76 + si * 0.095);
+          var sWidth = vw * (0.048 + (si === 1 ? 0.016 : 0));
+          addQuad(sTopX, -vh * 0.03, sTopX + sWidth, -vh * 0.03, sTopX + sWidth - vw * 0.34, vh * 0.52, sTopX - vw * 0.34, vh * 0.52);
+        }
+      } else {
+        var ux = -vw * 0.25;
+        var uy = vh * 0.29;
+        var vx = vw * 0.135;
+        var vy = vh * 0.085;
+        var pt = function (pu: number, pv: number) {
+          return { x: vw * 0.77 + ux * pu + vx * pv, y: -vh * 0.05 + uy * pu + vy * pv };
+        };
+        var uRanges = [[0.0, 0.56], [0.63, 1.18]];
+        var vRanges = [[0.0, 0.90], [0.99, 1.92]];
+        for (var ui = 0; ui < uRanges.length; ui++) {
+          for (var vi = 0; vi < vRanges.length; vi++) {
+            var p0 = pt(uRanges[ui][0], vRanges[vi][0]);
+            var p1 = pt(uRanges[ui][0], vRanges[vi][1]);
+            var p2 = pt(uRanges[ui][1], vRanges[vi][1]);
+            var p3 = pt(uRanges[ui][1], vRanges[vi][0]);
+            addQuad(p0.x, p0.y, p1.x, p1.y, p2.x, p2.y, p3.x, p3.y);
+          }
+        }
       }
+      target.clip();
+      var grad = target.createLinearGradient(vw * 1.03, -vh * 0.04, vw * 0.50, vh * 0.54);
+      grad.addColorStop(0, 'rgba(' + baseRgb + ',' + (baseAlpha * beamScale).toFixed(4) + ')');
+      grad.addColorStop(0.55, 'rgba(' + baseRgb + ',' + (baseAlpha * 0.45 * beamScale).toFixed(4) + ')');
+      grad.addColorStop(1, 'rgba(' + baseRgb + ',0)');
+      target.fillStyle = grad;
+      target.fillRect(vw * 0.35, 0, vw * 0.65, vh * 0.72);
+
+      // Cut out swaying leaf-tip silhouettes cleanly without turning darker than #121211.
+      var leafStrength = m.variant === 'morning' ? 0.62 : (m.variant === 'afternoon' ? 0.42 : 0.52);
+      target.globalCompositeOperation = 'destination-out';
+      target.fillStyle = 'rgba(0,0,0,' + (leafStrength * lf.coolEnv).toFixed(3) + ')';
+      var sway1 = Math.sin(t * 1.45 + 0.2) * 0.036;
+      var sway2 = Math.sin(t * 1.05 + 1.4) * 0.030;
+      var leafScale = Math.min(vw * 0.17, vh * 0.26);
+      traceLeafTip(target, vw * 1.00, -vh * 0.020, 2.12 + sway1, leafScale * 1.12, leafScale * 0.112, -leafScale * 0.12);
+      traceLeafTip(target, vw * 1.03, vh * 0.095, 2.66 + sway2, leafScale * 0.96, leafScale * 0.092, leafScale * 0.08);
+      if (m.variant === 'morning') {
+        var sway3 = Math.sin(t * 1.25 + 2.5) * 0.026;
+        traceLeafTip(target, vw * 0.92, -vh * 0.035, 1.98 + sway3, leafScale * 0.88, leafScale * 0.085, -leafScale * 0.09);
+      }
+      target.restore();
+    };
+
+    var drawMullionWipe = function (target: CanvasRenderingContext2D, m: AmbientMetrics, lf: LightFieldState) {
+      if (!lf.wipeActive || lf.wipeEnv <= 0.005) return;
+      var vh = m.vh;
+      var skew = getWipeHalfSkew(m.vw, m.variant, m.isNarrow);
+      var cx = lf.wipeX;
+      var hw = lf.wipeWidth * 0.5;
+      var feather = Math.max(22, lf.wipeWidth * 0.88);
+      var grad = target.createLinearGradient(cx - hw - feather, 0, cx + hw + feather, 0);
+      var darkAlpha = (m.isNarrow ? 0.78 : 0.86) * lf.wipeEnv;
+      grad.addColorStop(0, 'rgba(8,10,14,0)');
+      grad.addColorStop(0.28, 'rgba(8,10,14,' + darkAlpha.toFixed(3) + ')');
+      grad.addColorStop(0.72, 'rgba(8,10,14,' + darkAlpha.toFixed(3) + ')');
+      grad.addColorStop(1, 'rgba(8,10,14,0)');
+
+      target.save();
+      target.fillStyle = grad;
+      target.beginPath();
+      target.moveTo(cx - hw - feather + skew, 0);
+      target.lineTo(cx + hw + feather + skew, 0);
+      target.lineTo(cx + hw + feather - skew, vh);
+      target.lineTo(cx - hw - feather - skew, vh);
+      target.closePath();
+      target.fill();
+      target.restore();
     };
 
     var drawAmbientFrame = function (context: CanvasRenderingContext2D, t: number) {
       var m = ambientMetrics;
       if (!m || t < 0 || t >= T_END) return;
-      drawTopRightWindowGobo(context, m, t);
-      drawBottomAmbience(context, m, t);
+      var lf = getLightField(m.vw, t, m.variant, m.isNarrow);
+      var vh = m.vh;
+      var vw = m.vw;
+
+      drawRoomWash(context, m, lf);
+
+      var skew = m.isNarrow ? vw * 0.06 : (m.variant === 'afternoon' ? vw * 0.22 : vw * 0.09);
+      var warmRgb = m.variant === 'morning'
+        ? '250,234,200'
+        : (m.variant === 'afternoon' ? '255,208,142' : '255,190,118');
+      var coolPaneRgb = '176,198,228';
+      var peakWarm = m.isNarrow
+        ? 0.095
+        : (m.variant === 'morning' ? 0.088 : (m.variant === 'afternoon' ? 0.105 : 0.108));
+
+      for (var i = 0; i < lf.panes.length; i++) {
+        var pane = lf.panes[i];
+        var rgb = pane.cool ? coolPaneRgb : warmRgb;
+        var alpha = (pane.cool ? peakWarm * 0.42 : peakWarm) * pane.intensity;
+        drawFullHeightLightPane(context, pane.x, pane.w, vh, skew, rgb, alpha, m.metaCenterY);
+      }
+
+      // Grounded horizontal rail/sill glint along the lower meta area when night carriages pass.
+      if (!m.isNarrow && m.variant === 'night' && lf.panes.length > 0) {
+        for (var r = 0; r < lf.panes.length; r++) {
+          var rp = lf.panes[r];
+          if (rp.cool) continue;
+          var rx = Math.max(0, rp.x);
+          var rw = Math.min(vw, rp.x + rp.w) - rx;
+          if (rw <= 2) continue;
+          var rGrad = context.createLinearGradient(rp.x, 0, rp.x + rp.w, 0);
+          rGrad.addColorStop(0, 'rgba(255,196,128,0)');
+          rGrad.addColorStop(0.5, 'rgba(255,196,128,' + (0.042 * rp.intensity).toFixed(4) + ')');
+          rGrad.addColorStop(1, 'rgba(255,196,128,0)');
+          context.fillStyle = rGrad;
+          context.fillRect(rx, Math.min(vh - 14, m.bandBottom - 26), rw, 12);
+        }
+      }
+
+      drawDustGlints(context, m, lf, t);
+      drawWindowCornerAndLeaves(context, m, lf, t);
+      drawMullionWipe(context, m, lf);
+
+      // Pull remaining atmospheric light radially into the final period as the hero video blooms.
+      if (lf.shrinkActive && introGeom) {
+        var cx = maskOriginX + introGeom.endX;
+        var cy = maskOriginY + introGeom.endY;
+        var maxR = Math.max(vw, vh) * 1.15;
+        var curR = Math.max(12, lerp(maxR, introGeom.endR * 4, easeInCubic(lf.shrinkU)));
+        var maskGrad = context.createRadialGradient(cx, cy, curR * 0.25, cx, cy, curR);
+        maskGrad.addColorStop(0, 'rgba(0,0,0,' + (1 - lf.shrinkU).toFixed(3) + ')');
+        maskGrad.addColorStop(0.72, 'rgba(0,0,0,' + ((1 - lf.shrinkU) * 0.65).toFixed(3) + ')');
+        maskGrad.addColorStop(1, 'rgba(0,0,0,0)');
+        context.save();
+        context.globalCompositeOperation = 'destination-in';
+        context.fillStyle = maskGrad;
+        context.fillRect(0, 0, vw, vh);
+        context.restore();
+      }
     };
 
     var drawSteadyFrame = function (context: CanvasRenderingContext2D) {

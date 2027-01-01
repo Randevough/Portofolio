@@ -317,9 +317,10 @@ html.motion.hero-intro-playing .hero__ambient-canvas{display:block;}
   line-height:.98;color:var(--text);transition:opacity .25s var(--ease);}
 .hero__line{display:block;overflow:hidden;padding-bottom:.02em;}
 .hero__line > span{display:block;}
-html.motion.hero-intro .hero__domain{display:flex;animation:heroDomainFailsafe 1ms linear 3.8s forwards;}
+html.motion.hero-intro .hero__domain-dot{color:var(--text);}
+html.motion.hero-intro .hero__domain{display:flex;animation:heroDomainFailsafe 1ms linear 4.8s forwards;}
 html.motion.hero-intro-playing .hero__domain{display:flex;opacity:0;animation:none;}
-html.motion.hero-intro .hero__title{opacity:0;animation:heroIntroFailsafe 1ms linear 3.8s forwards;}
+html.motion.hero-intro .hero__title{opacity:0;animation:heroIntroFailsafe 1ms linear 4.8s forwards;}
 html.motion.hero-intro .hero__line > span{transform:none;transition:none;animation:none;}
 html.motion.hero-intro-playing .hero__title{opacity:0;transition:none;animation:none;}
 html.motion.hero-intro-playing .hero__line > span{transform:none;transition:none;animation:none;}
