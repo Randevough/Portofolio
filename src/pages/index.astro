@@ -1165,7 +1165,7 @@ const andalasiaRoute = `${base}work/andalasia/`;
           <input
             type="hidden"
             name="subject"
-            value="New Project Inquiry | Portfolio"
+            value="New Inquiry | Portfolio"
             data-form-subject
           />
           <input type="hidden" name="from_name" value="Portfolio Inquiries" />
@@ -1211,41 +1211,28 @@ const andalasiaRoute = `${base}work/andalasia/`;
           </div>
 
           <fieldset class="field-group" data-inquiry-group>
-            <legend class="field-group__legend">I'm reaching out about</legend>
-            <div class="pill-group">
-              <div class="pill">
+            <legend class="field-group__legend">What would you like to discuss?</legend>
+            <div class="inquiry-grid">
+              <div class="inquiry-opt">
                 <input
                   id="f-type-intern"
-                  class="pill__input visually-hidden"
+                  class="inquiry-opt__input visually-hidden"
                   type="radio"
                   name="inquiry_type"
-                  value="Internship"
+                  value="Internship opportunity"
                   required
                   aria-invalid="false"
                   data-error="f-type-err"
                 />
-                <label class="pill__label" for="f-type-intern">
-                  <svg
-                    class="pill__check"
-                    viewBox="0 0 16 16"
-                    fill="none"
-                    aria-hidden="true"
-                  >
-                    <path
-                      d="M3 8.5L6.5 12L13 4.5"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    ></path>
-                  </svg>
-                  <span>Internship</span>
+                <label class="inquiry-opt__label" for="f-type-intern">
+                  <span class="inquiry-opt__radio" aria-hidden="true"></span>
+                  <span>Internship opportunity</span>
                 </label>
               </div>
-              <div class="pill">
+              <div class="inquiry-opt">
                 <input
                   id="f-type-freelance"
-                  class="pill__input visually-hidden"
+                  class="inquiry-opt__input visually-hidden"
                   type="radio"
                   name="inquiry_type"
                   value="Freelance project"
@@ -1253,51 +1240,41 @@ const andalasiaRoute = `${base}work/andalasia/`;
                   aria-invalid="false"
                   data-error="f-type-err"
                 />
-                <label class="pill__label" for="f-type-freelance">
-                  <svg
-                    class="pill__check"
-                    viewBox="0 0 16 16"
-                    fill="none"
-                    aria-hidden="true"
-                  >
-                    <path
-                      d="M3 8.5L6.5 12L13 4.5"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    ></path>
-                  </svg>
+                <label class="inquiry-opt__label" for="f-type-freelance">
+                  <span class="inquiry-opt__radio" aria-hidden="true"></span>
                   <span>Freelance project</span>
                 </label>
               </div>
-              <div class="pill">
+              <div class="inquiry-opt">
                 <input
-                  id="f-type-other"
-                  class="pill__input visually-hidden"
+                  id="f-type-collab"
+                  class="inquiry-opt__input visually-hidden"
                   type="radio"
                   name="inquiry_type"
-                  value="Something else"
+                  value="Collaboration"
                   required
                   aria-invalid="false"
                   data-error="f-type-err"
                 />
-                <label class="pill__label" for="f-type-other">
-                  <svg
-                    class="pill__check"
-                    viewBox="0 0 16 16"
-                    fill="none"
-                    aria-hidden="true"
-                  >
-                    <path
-                      d="M3 8.5L6.5 12L13 4.5"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    ></path>
-                  </svg>
-                  <span>Something else</span>
+                <label class="inquiry-opt__label" for="f-type-collab">
+                  <span class="inquiry-opt__radio" aria-hidden="true"></span>
+                  <span>Collaboration</span>
+                </label>
+              </div>
+              <div class="inquiry-opt">
+                <input
+                  id="f-type-other"
+                  class="inquiry-opt__input visually-hidden"
+                  type="radio"
+                  name="inquiry_type"
+                  value="Other"
+                  required
+                  aria-invalid="false"
+                  data-error="f-type-err"
+                />
+                <label class="inquiry-opt__label" for="f-type-other">
+                  <span class="inquiry-opt__radio" aria-hidden="true"></span>
+                  <span>Other</span>
                 </label>
               </div>
             </div>
@@ -1305,13 +1282,13 @@ const andalasiaRoute = `${base}work/andalasia/`;
           </fieldset>
 
           <div class="field field--select" data-freelance-field hidden>
-            <label for="f-timeline">Timeline (optional)</label>
+            <label for="f-timeline">Target launch (optional)</label>
             <select id="f-timeline" name="timeline" disabled>
-              <option value="Not sure yet">Not sure yet</option>
               <option value="Within 2 weeks">Within 2 weeks</option>
-              <option value="1 month">1 month</option>
-              <option value="2-3 months">2-3 months</option>
-              <option value="Flexible">Flexible</option>
+              <option value="2–4 weeks">2–4 weeks</option>
+              <option value="1–3 months">1–3 months</option>
+              <option value="More than 3 months">More than 3 months</option>
+              <option value="Flexible" selected>Flexible</option>
             </select>
             <span class="field__line"></span>
           </div>
@@ -1320,6 +1297,7 @@ const andalasiaRoute = `${base}work/andalasia/`;
             <label for="f-budget">Budget (optional)</label>
             <select id="f-budget" name="budget" disabled>
               <option value="Not sure yet">Not sure yet</option>
+              <option value="Let's discuss">Let's discuss</option>
               <option value="Under Rp 5 million">Under Rp 5 million</option>
               <option value="Rp 5-15 million">Rp 5-15 million</option>
               <option value="Rp 15-50 million">Rp 15-50 million</option>
@@ -1328,7 +1306,7 @@ const andalasiaRoute = `${base}work/andalasia/`;
             <span class="field__line"></span>
           </div>
 
-          <div class="field" data-field>
+          <div class="field field--message" data-field>
             <textarea
               id="f-msg"
               name="message"
@@ -1339,10 +1317,10 @@ const andalasiaRoute = `${base}work/andalasia/`;
               aria-invalid="false"
               data-error="f-msg-err"
               data-counter></textarea>
-            <label for="f-msg" data-msg-label>What are you building?</label>
+            <label for="f-msg" data-msg-label>Message</label>
+            <span class="field__err" id="f-msg-err">Required</span>
             <span class="field__line"></span>
             <div class="field__meta">
-              <span class="field__err" id="f-msg-err">Required</span>
               <span class="field__count" data-count>0 / 600</span>
             </div>
           </div>

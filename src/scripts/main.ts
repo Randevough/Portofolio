@@ -268,10 +268,12 @@ gsap.registerPlugin(ScrollTrigger);
     var freelanceFields = $$('[data-freelance-field]', form);
 
     var INQUIRY_META: Record<string, { label: string; subject: string }> = {
-      'Internship': { label: 'Tell me about the role and team', subject: 'New Internship Inquiry | Portfolio' },
-      'Freelance project': { label: 'What are you building?', subject: 'New Project Inquiry | Portfolio' },
-      'Something else': { label: 'How can I help?', subject: 'New Message | Portfolio' }
+      'Internship opportunity': { label: "What's the role, and who would I work with?", subject: 'New Internship Inquiry | Portfolio' },
+      'Freelance project': { label: 'What would you like me to build?', subject: 'New Project Inquiry | Portfolio' },
+      'Collaboration': { label: 'What could we work on together?', subject: 'New Collaboration Inquiry | Portfolio' },
+      'Other': { label: "What's on your mind?", subject: 'New Message | Portfolio' }
     };
+    var DEFAULT_INQUIRY_META = { label: 'Message', subject: 'New Inquiry | Portfolio' };
 
     var getSelectedInquiry = function (): string | null {
       var picked = inquiryRadios.find(function (r) { return r.checked; });
@@ -396,17 +398,19 @@ gsap.registerPlugin(ScrollTrigger);
         if (!isOpen) return;
         isOpen = false;
         listbox.hidden = true;
+        listbox.classList.remove('is-kb');
         wrap.classList.remove('is-open');
         root.classList.remove('is-up');
         trigger.setAttribute('aria-expanded', 'false');
         trigger.removeAttribute('aria-activedescendant');
       };
 
-      var open = function (initialIndex?: number) {
+      var open = function (initialIndex?: number, viaKeyboard?: boolean) {
         if (trigger.disabled || isOpen) return;
         customSelects.forEach(function (cs) { if (cs !== api) cs.close(); });
         isOpen = true;
         listbox.hidden = false;
+        listbox.classList.toggle('is-kb', !!viaKeyboard);
         wrap.classList.add('is-open');
         trigger.setAttribute('aria-expanded', 'true');
 
@@ -443,6 +447,7 @@ gsap.registerPlugin(ScrollTrigger);
         optEl.appendChild(makeSvgIcon('cselect__check', 'M3 8.5L6.5 12L13 4.5', '0 0 16 16'));
 
         optEl.addEventListener('pointerenter', function () {
+          listbox.classList.remove('is-kb');
           setActiveIndex(idx, false);
         });
         optEl.addEventListener('click', function () {
@@ -471,34 +476,38 @@ gsap.registerPlugin(ScrollTrigger);
         if (!isOpen) {
           if (key === 'Enter' || key === ' ') {
             e.preventDefault();
-            open();
+            open(undefined, true);
           } else if (key === 'ArrowDown') {
             e.preventDefault();
-            open(Math.max(0, selectEl.selectedIndex));
+            open(Math.max(0, selectEl.selectedIndex), true);
           } else if (key === 'ArrowUp') {
             e.preventDefault();
-            open(selectEl.selectedIndex >= 0 ? selectEl.selectedIndex : options.length - 1);
+            open(selectEl.selectedIndex >= 0 ? selectEl.selectedIndex : options.length - 1, true);
           } else if (key === 'Home') {
             e.preventDefault();
-            open(0);
+            open(0, true);
           } else if (key === 'End') {
             e.preventDefault();
-            open(options.length - 1);
+            open(options.length - 1, true);
           }
           return;
         }
 
         if (key === 'ArrowDown') {
           e.preventDefault();
+          listbox.classList.add('is-kb');
           setActiveIndex(activeIndex + 1, true);
         } else if (key === 'ArrowUp') {
           e.preventDefault();
+          listbox.classList.add('is-kb');
           setActiveIndex(activeIndex - 1, true);
         } else if (key === 'Home') {
           e.preventDefault();
+          listbox.classList.add('is-kb');
           setActiveIndex(0, true);
         } else if (key === 'End') {
           e.preventDefault();
+          listbox.classList.add('is-kb');
           setActiveIndex(options.length - 1, true);
         } else if (key === 'Enter' || key === ' ') {
           e.preventDefault();
@@ -516,7 +525,10 @@ gsap.registerPlugin(ScrollTrigger);
           var matchIdx = options.findIndex(function (opt) {
             return opt.text.toLowerCase().indexOf(typeBuffer) === 0;
           });
-          if (matchIdx > -1) setActiveIndex(matchIdx, true);
+          if (matchIdx > -1) {
+            listbox.classList.add('is-kb');
+            setActiveIndex(matchIdx, true);
+          }
         }
       });
 
@@ -570,7 +582,7 @@ gsap.registerPlugin(ScrollTrigger);
         });
       });
       customSelects.forEach(function (cs) { cs.setDisabled(!isFreelance); });
-      var meta = (picked && INQUIRY_META[picked]) || INQUIRY_META['Freelance project'];
+      var meta = (picked && INQUIRY_META[picked]) || DEFAULT_INQUIRY_META;
       if (msgLabel) msgLabel.textContent = meta.label;
       if (subjectInput) subjectInput.value = meta.subject;
     };
@@ -588,7 +600,7 @@ gsap.registerPlugin(ScrollTrigger);
         if (ta && counter) {
           counter.textContent = ta.value.length + ' / ' + (ta.getAttribute('maxlength') || '600');
           ta.style.height = 'auto';
-          ta.style.height = Math.max(96, ta.scrollHeight) + 'px';
+          ta.style.height = Math.max(108, ta.scrollHeight) + 'px';
         }
       };
       ta.addEventListener('input', sync);
@@ -943,6 +955,10 @@ gsap.registerPlugin(ScrollTrigger);
     var sweepCtx = sweepCanvas.getContext('2d', { alpha: true });
     var paperTileCanvas: HTMLCanvasElement | null = null;
     var paperPattern: CanvasPattern | null = null;
+    var impactTileCanvas: HTMLCanvasElement | null = null;
+    var impactPattern: CanvasPattern | null = null;
+    var impactBufferCanvas = document.createElement('canvas');
+    var impactBufferCtx = impactBufferCanvas.getContext('2d', { alpha: true });
     var rippleCanvas = document.createElement('canvas');
     var rippleCtx = rippleCanvas.getContext('2d');
     var stippleRightCanvas: HTMLCanvasElement | null = null;
@@ -1996,6 +2012,40 @@ gsap.registerPlugin(ScrollTrigger);
       };
     };
 
+    var drawWrappedFiber = function (
+      targetCtx: CanvasRenderingContext2D,
+      rgb: string,
+      x0: number,
+      y0: number,
+      angle: number,
+      len: number,
+      bend: number,
+      width: number,
+      alpha: number
+    ) {
+      var x1 = x0 + Math.cos(angle) * len;
+      var y1 = y0 + Math.sin(angle) * len;
+      var nx = -Math.sin(angle);
+      var ny = Math.cos(angle);
+      var cx = (x0 + x1) * 0.5 + nx * bend;
+      var cy = (y0 + y1) * 0.5 + ny * bend;
+      targetCtx.strokeStyle = 'rgba(' + rgb + ',' + alpha.toFixed(3) + ')';
+      targetCtx.lineWidth = width;
+      for (var ox = -FIBER_TILE_SIZE; ox <= FIBER_TILE_SIZE; ox += FIBER_TILE_SIZE) {
+        for (var oy = -FIBER_TILE_SIZE; oy <= FIBER_TILE_SIZE; oy += FIBER_TILE_SIZE) {
+          var minX = Math.min(x0, x1, cx) + ox;
+          var maxX = Math.max(x0, x1, cx) + ox;
+          var minY = Math.min(y0, y1, cy) + oy;
+          var maxY = Math.max(y0, y1, cy) + oy;
+          if (maxX < -2 || minX > FIBER_TILE_SIZE + 2 || maxY < -2 || minY > FIBER_TILE_SIZE + 2) continue;
+          targetCtx.beginPath();
+          targetCtx.moveTo(x0 + ox, y0 + oy);
+          targetCtx.quadraticCurveTo(cx + ox, cy + oy, x1 + ox, y1 + oy);
+          targetCtx.stroke();
+        }
+      }
+    };
+
     var ensureIntroTextures = function (isNarrow: boolean) {
       if (!paperTileCanvas) {
         var pCanvas = document.createElement('canvas');
@@ -2007,40 +2057,16 @@ gsap.registerPlugin(ScrollTrigger);
           var rng = createSeededRng(172903);
           paperCtx.lineCap = 'round';
           // Draw tiled fibers across wrap offsets so seams never show on large screens.
-          var drawWrappedFiber = function (x0: number, y0: number, angle: number, len: number, bend: number, width: number, alpha: number) {
-            var x1 = x0 + Math.cos(angle) * len;
-            var y1 = y0 + Math.sin(angle) * len;
-            var nx = -Math.sin(angle);
-            var ny = Math.cos(angle);
-            var cx = (x0 + x1) * 0.5 + nx * bend;
-            var cy = (y0 + y1) * 0.5 + ny * bend;
-            paperCtx.strokeStyle = 'rgba(245,245,242,' + alpha.toFixed(3) + ')';
-            paperCtx.lineWidth = width;
-            for (var ox = -FIBER_TILE_SIZE; ox <= FIBER_TILE_SIZE; ox += FIBER_TILE_SIZE) {
-              for (var oy = -FIBER_TILE_SIZE; oy <= FIBER_TILE_SIZE; oy += FIBER_TILE_SIZE) {
-                var minX = Math.min(x0, x1, cx) + ox;
-                var maxX = Math.max(x0, x1, cx) + ox;
-                var minY = Math.min(y0, y1, cy) + oy;
-                var maxY = Math.max(y0, y1, cy) + oy;
-                if (maxX < -2 || minX > FIBER_TILE_SIZE + 2 || maxY < -2 || minY > FIBER_TILE_SIZE + 2) continue;
-                paperCtx.beginPath();
-                paperCtx.moveTo(x0 + ox, y0 + oy);
-                paperCtx.quadraticCurveTo(cx + ox, cy + oy, x1 + ox, y1 + oy);
-                paperCtx.stroke();
-              }
-            }
-          };
-
           for (var i = 0; i < 240; i++) {
             var angle = rng() * Math.PI * 2;
             if (rng() < 0.45) angle = (rng() - 0.5) * 0.55;
             var len = 7 + rng() * 19;
-            drawWrappedFiber(rng() * FIBER_TILE_SIZE, rng() * FIBER_TILE_SIZE, angle, len, (rng() - 0.5) * len * 0.35, 0.55 + rng() * 0.45, 0.28 + rng() * 0.52);
+            drawWrappedFiber(paperCtx, '245,245,242', rng() * FIBER_TILE_SIZE, rng() * FIBER_TILE_SIZE, angle, len, (rng() - 0.5) * len * 0.35, 0.55 + rng() * 0.45, 0.28 + rng() * 0.52);
           }
           for (var j = 0; j < 26; j++) {
             var la = (rng() - 0.5) * 1.1;
             var ll = 26 + rng() * 34;
-            drawWrappedFiber(rng() * FIBER_TILE_SIZE, rng() * FIBER_TILE_SIZE, la, ll, (rng() - 0.5) * 10, 0.7 + rng() * 0.45, 0.34 + rng() * 0.36);
+            drawWrappedFiber(paperCtx, '245,245,242', rng() * FIBER_TILE_SIZE, rng() * FIBER_TILE_SIZE, la, ll, (rng() - 0.5) * 10, 0.7 + rng() * 0.45, 0.34 + rng() * 0.36);
           }
           for (var k = 0; k < 110; k++) {
             paperCtx.fillStyle = 'rgba(245,245,242,' + (0.22 + rng() * 0.45).toFixed(3) + ')';
@@ -2050,6 +2076,35 @@ gsap.registerPlugin(ScrollTrigger);
         }
         paperTileCanvas = pCanvas;
         if (introCtx) paperPattern = introCtx.createPattern(pCanvas, 'repeat');
+      }
+
+      if (!impactTileCanvas) {
+        var iCanvas = document.createElement('canvas');
+        iCanvas.width = FIBER_TILE_SIZE;
+        iCanvas.height = FIBER_TILE_SIZE;
+        var iTileCtx = iCanvas.getContext('2d');
+        if (iTileCtx) {
+          var irng = createSeededRng(172903);
+          iTileCtx.lineCap = 'round';
+          for (var ii = 0; ii < 240; ii++) {
+            var ia = irng() * Math.PI * 2;
+            if (irng() < 0.45) ia = (irng() - 0.5) * 0.55;
+            var ilen = 7 + irng() * 19;
+            drawWrappedFiber(iTileCtx, '255,255,255', irng() * FIBER_TILE_SIZE, irng() * FIBER_TILE_SIZE, ia, ilen, (irng() - 0.5) * ilen * 0.35, 0.9 + irng() * 0.5, 0.75 + irng() * 0.25);
+          }
+          for (var ij = 0; ij < 26; ij++) {
+            var ila = (irng() - 0.5) * 1.1;
+            var ill = 26 + irng() * 34;
+            drawWrappedFiber(iTileCtx, '255,255,255', irng() * FIBER_TILE_SIZE, irng() * FIBER_TILE_SIZE, ila, ill, (irng() - 0.5) * 10, 0.95 + irng() * 0.45, 0.78 + irng() * 0.22);
+          }
+          for (var ik = 0; ik < 110; ik++) {
+            iTileCtx.fillStyle = 'rgba(255,255,255,' + (0.75 + irng() * 0.25).toFixed(3) + ')';
+            var isz = 0.9 + irng() * 0.7;
+            iTileCtx.fillRect(irng() * FIBER_TILE_SIZE, irng() * FIBER_TILE_SIZE, isz, isz);
+          }
+        }
+        impactTileCanvas = iCanvas;
+        if (introCtx) impactPattern = introCtx.createPattern(iCanvas, 'repeat');
       }
 
       stippleToothW = isNarrow ? 3 : 4;
@@ -2269,19 +2324,23 @@ gsap.registerPlugin(ScrollTrigger);
     };
 
     var drawImpactFibers = function (context: CanvasRenderingContext2D, g: IntroGeometry, t: number) {
-      if (!paperPattern || !sweepCtx) return;
-      var impactPattern = paperPattern;
-      var sCtx = sweepCtx;
+      if (!impactPattern || !impactBufferCtx) return;
+      var iPattern = impactPattern;
+      var iCtx = impactBufferCtx;
       var vw = window.innerWidth;
       var vh = window.innerHeight;
+      var holeL = g.oGlyph.holeLeft - 1;
+      var holeT = g.oGlyph.holeTop - 1;
+      var holeR = g.oGlyph.holeRight + 1;
+      var holeB = g.oGlyph.holeBottom + 1;
       var contacts = [
-        { hit: T_DOT_LAND, dur: 0.30, r: g.isNarrow ? 44 : 100 },
-        { hit: T_DOT_LAUNCH, dur: 0.30, r: g.isNarrow ? 44 : 100 },
-        { hit: T_W_HIT, dur: 0.36, r: g.isNarrow ? 60 : 140 },
-        { hit: T_O_LAND, dur: 0.22, r: g.isNarrow ? 36 : 80 },
-        { hit: T_BONK, dur: 0.22, r: g.isNarrow ? 36 : 80 },
-        { hit: T_N_LAND, dur: 0.30, r: g.isNarrow ? 44 : 100 },
-        { hit: T_DROP_HIT, dur: 0.36, r: g.isNarrow ? 60 : 140 }
+        { hit: T_DOT_LAND, dur: 0.30, r: g.isNarrow ? 62 : 140 },
+        { hit: T_DOT_LAUNCH, dur: 0.30, r: g.isNarrow ? 62 : 140 },
+        { hit: T_W_HIT, dur: 0.36, r: g.isNarrow ? 84 : 200 },
+        { hit: T_O_LAND, dur: 0.22, r: g.isNarrow ? 48 : 110 },
+        { hit: T_BONK, dur: 0.22, r: g.isNarrow ? 48 : 110 },
+        { hit: T_N_LAND, dur: 0.30, r: g.isNarrow ? 62 : 140 },
+        { hit: T_DROP_HIT, dur: 0.36, r: g.isNarrow ? 84 : 200 }
       ];
       contacts.forEach(function (spec, index) {
         var age = t - spec.hit;
@@ -2298,48 +2357,62 @@ gsap.registerPlugin(ScrollTrigger);
         var ry = rx * 0.92;
         var centerAlpha = age < 0.035
           ? easeOutCubic(age / 0.035)
-          : Math.pow(1 - clamp01((age - 0.035) / (spec.dur - 0.035)), 1.6);
+          : age < 0.065
+            ? 1
+            : Math.pow(1 - clamp01((age - 0.065) / (spec.dur - 0.065)), 1.6);
         if (centerAlpha <= 0.004) return;
         var bx = Math.max(0, Math.floor(cx - rx - 4));
         var by = Math.max(0, Math.floor(cy - rx - 4));
-        var bx2 = Math.min(sweepCanvas.width, Math.ceil(cx + rx + 4));
-        var by2 = Math.min(sweepCanvas.height, Math.ceil(cy + rx + 4));
+        var bx2 = Math.min(vw, Math.ceil(cx + rx + 4));
+        var by2 = Math.min(vh, Math.ceil(cy + rx + 4));
         var bw = bx2 - bx;
         var bh = by2 - by;
         if (bw <= 0 || bh <= 0) return;
 
-        sCtx.save();
-        sCtx.setTransform(1, 0, 0, 1, 0, 0);
-        sCtx.clearRect(bx, by, bw, bh);
-        sCtx.fillStyle = impactPattern;
-        sCtx.fillRect(bx, by, bw, bh);
-        sCtx.fillRect(bx, by, bw, bh);
-        sCtx.globalCompositeOperation = 'destination-in';
-        sCtx.translate(cx, cy);
-        sCtx.rotate(-0.18);
-        sCtx.scale(rx, ry);
-        var radialMask = sCtx.createRadialGradient(0, 0, 0, 0, 0, 1);
+        var bufW = Math.max(1, Math.round(bw * dpr));
+        var bufH = Math.max(1, Math.round(bh * dpr));
+        if (impactBufferCanvas.width < bufW) impactBufferCanvas.width = bufW;
+        if (impactBufferCanvas.height < bufH) impactBufferCanvas.height = bufH;
+
+        iCtx.save();
+        iCtx.setTransform(1, 0, 0, 1, 0, 0);
+        iCtx.clearRect(0, 0, bufW, bufH);
+        var tileOffX = -Math.round(bx * dpr);
+        var tileOffY = -Math.round(by * dpr);
+        iCtx.translate(tileOffX, tileOffY);
+        iCtx.fillStyle = iPattern;
+        iCtx.fillRect(-tileOffX, -tileOffY, bufW, bufH);
+        iCtx.restore();
+
+        iCtx.save();
+        iCtx.setTransform(dpr, 0, 0, dpr, -bx * dpr, -by * dpr);
+        iCtx.globalCompositeOperation = 'destination-in';
+        iCtx.translate(cx, cy);
+        iCtx.rotate(-0.18);
+        iCtx.scale(rx, ry);
+        var radialMask = iCtx.createRadialGradient(0, 0, 0, 0, 0, 1);
         radialMask.addColorStop(0, 'rgba(0,0,0,1)');
-        radialMask.addColorStop(0.5, 'rgba(0,0,0,0.4)');
-        radialMask.addColorStop(0.85, 'rgba(0,0,0,0.1)');
+        radialMask.addColorStop(0.15, 'rgba(0,0,0,1)');
+        radialMask.addColorStop(0.5, 'rgba(0,0,0,0.65)');
+        radialMask.addColorStop(0.85, 'rgba(0,0,0,0.2)');
         radialMask.addColorStop(1, 'rgba(0,0,0,0)');
-        sCtx.fillStyle = radialMask;
-        sCtx.beginPath();
-        sCtx.arc(0, 0, 1, 0, Math.PI * 2);
-        sCtx.fill();
-        sCtx.restore();
+        iCtx.fillStyle = radialMask;
+        iCtx.beginPath();
+        iCtx.arc(0, 0, 1, 0, Math.PI * 2);
+        iCtx.fill();
+        iCtx.restore();
 
         context.save();
-        if (index === 3 || index === 4) {
-          context.translate(maskOriginX, maskOriginY);
+        var nearX = Math.max(maskOriginX + holeL, Math.min(cx, maskOriginX + holeR));
+        var nearY = Math.max(maskOriginY + holeT, Math.min(cy, maskOriginY + holeB));
+        if (Math.hypot(cx - nearX, cy - nearY) <= rx + 2) {
           context.beginPath();
-          context.rect(-maskOriginX, -maskOriginY, vw, vh);
-          context.rect(g.oGlyph.holeLeft - 1, g.oGlyph.holeTop - 1, g.oGlyph.holeW + 2, g.oGlyph.holeH + 2);
+          context.rect(0, 0, vw, vh);
+          context.rect(maskOriginX + holeL, maskOriginY + holeT, holeR - holeL, holeB - holeT);
           context.clip('evenodd');
-          context.translate(-maskOriginX, -maskOriginY);
         }
         context.globalAlpha = centerAlpha;
-        context.drawImage(sweepCanvas, bx, by, bw, bh, bx, by, bw, bh);
+        context.drawImage(impactBufferCanvas, 0, 0, bufW, bufH, bx, by, bufW / dpr, bufH / dpr);
         context.restore();
       });
     };
@@ -3794,8 +3867,12 @@ gsap.registerPlugin(ScrollTrigger);
       rippleCanvas.height = 0;
       sweepCanvas.width = 0;
       sweepCanvas.height = 0;
+      impactBufferCanvas.width = 0;
+      impactBufferCanvas.height = 0;
       paperPattern = null;
       paperTileCanvas = null;
+      impactPattern = null;
+      impactTileCanvas = null;
       stippleRightPattern = null;
       stippleLeftPattern = null;
       stippleRightCanvas = null;
