@@ -95,7 +95,6 @@ html.motion [data-fade].is-in{opacity:1;transform:none;}
 /* Reveals content after 4s if JS fails to load. */
 @keyframes failsafeReveal{to{transform:none;opacity:1;}}
 @keyframes heroIntroFailsafe{to{opacity:1;transform:none;}}
-@keyframes heroDomainFailsafe{to{opacity:0;visibility:hidden;}}
 html.motion .hero__line > span,
 html.motion .word > span,
 html.motion [data-fade]{animation:failsafeReveal 1ms linear 4s forwards;}
@@ -287,9 +286,6 @@ html.menu-open .navmenu{transform:none;visibility:visible;transition-delay:0s;}
 
 .hero{position:relative;z-index:1;min-height:100svh;max-width:var(--max);margin:0 auto;
   padding:118px var(--pad) clamp(36px,5vh,52px);display:flex;flex-direction:column;overflow-x:clip;}
-.hero__ambient-canvas{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;
-  z-index:0;display:none;}
-html.motion.hero-intro-playing .hero__ambient-canvas{display:block;}
 .hero__inner{position:relative;z-index:1;flex:1;display:flex;flex-direction:column;justify-content:center;
   padding-bottom:clamp(20px,4vh,48px);}
 .hero__eyebrow{color:var(--muted);margin-bottom:clamp(18px,3.4vh,34px);
@@ -307,28 +303,21 @@ html.motion.hero-intro-playing .hero__ambient-canvas{display:block;}
 .hero__mask.is-intro-playing .hero__intro-canvas{display:block;}
 .hero__mask.is-canvas-ready .hero__canvas{opacity:1;}
 .hero__mask.is-canvas-ready .hero__title{opacity:0;}
-.hero__domain{position:absolute;inset:0;z-index:3;display:none;align-items:center;
-  justify-content:center;white-space:nowrap;pointer-events:none;user-select:none;
-  font-size:clamp(1.55rem,4.4vw,3.8rem);font-weight:600;letter-spacing:-.04em;line-height:1;
-  color:var(--text);}
-.hero__domain-dot{color:var(--accent);}
 .hero__title{position:relative;z-index:1;
   font-size:clamp(2.5rem,8.6vw,9.2rem);font-weight:700;letter-spacing:-.05em;
   line-height:.98;color:var(--text);transition:opacity .25s var(--ease);}
 .hero__line{display:block;overflow:hidden;padding-bottom:.02em;}
 .hero__line > span{display:block;}
-html.motion.hero-intro .hero__domain-dot{color:var(--text);}
-html.motion.hero-intro .hero__domain{display:flex;animation:heroDomainFailsafe 1ms linear 4.8s forwards;}
-html.motion.hero-intro-playing .hero__domain{display:flex;opacity:0;animation:none;}
+html.motion.hero-intro .hero__eyebrow{opacity:0;transform:none;transition:none;
+  animation:heroIntroFailsafe 1ms linear 4.8s forwards;}
+html.motion.hero-intro-playing .hero__eyebrow{opacity:0;transform:none;transition:none;animation:none;}
 html.motion.hero-intro .hero__title{opacity:0;animation:heroIntroFailsafe 1ms linear 4.8s forwards;}
 html.motion.hero-intro .hero__line > span{transform:none;transition:none;animation:none;}
 html.motion.hero-intro-playing .hero__title{opacity:0;transition:none;animation:none;}
 html.motion.hero-intro-playing .hero__line > span{transform:none;transition:none;animation:none;}
-html.motion.hero-intro .hero__eyebrow,
 html.motion.hero-intro .hero__foot .hero__lede,
 html.motion.hero-intro .hero__foot .hero__actions,
 html.motion.hero-intro .hero__meta,
-html.motion.hero-intro-playing .hero__eyebrow,
 html.motion.hero-intro-playing .hero__foot .hero__lede,
 html.motion.hero-intro-playing .hero__foot .hero__actions,
 html.motion.hero-intro-playing .hero__meta{opacity:1;transform:none;transition:none;animation:none;}
@@ -879,7 +868,6 @@ html.footreveal .footspacer{display:block;}
   .hero__mask{display:flex;justify-content:center;width:100%;}
   .hero__title{font-size:clamp(1.9rem,8.4vw,3.4rem);line-height:1.04;letter-spacing:-.045em;
     margin:6px auto 10px;text-align:center;}
-  .hero__domain{font-size:clamp(1.55rem,6.2vw,2.6rem);}
   .hero__foot{display:flex;flex-direction:column;align-items:center;gap:16px;margin-top:clamp(8px,1.6vh,14px);width:100%;}
   .hero__lede{font-size:.92rem;line-height:1.52;max-width:min(44ch,94%);text-align:center;margin:0 auto;}
   .hero__actions{display:flex;flex-direction:column;gap:10px;width:100%;max-width:320px;margin:0 auto;}
@@ -958,7 +946,7 @@ html.footreveal .footspacer{display:block;}
   .grain,.marquee__group,.hero__scroll i::after{animation:none;}
   .spot,.srail{display:none;}
   .pt{display:none;}
-  .hero__canvas,.hero__intro-canvas,.hero__ambient-canvas,.hero__domain{display:none !important;}
+  .hero__canvas,.hero__intro-canvas{display:none !important;}
   .hero__mask.is-canvas-ready .hero__title{opacity:1;}
   .hero__title{mix-blend-mode:normal;background:transparent;color:var(--text);opacity:1 !important;}
   .hero__eyebrow,.hero__foot .hero__lede,.hero__foot .hero__actions,.hero__meta{opacity:1 !important;transform:none !important;animation:none !important;}
