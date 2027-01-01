@@ -906,11 +906,11 @@ gsap.registerPlugin(ScrollTrigger);
     const T_SETTLE_X = 3.60;
     const T_HOLD_END = 3.70;
     const T_VIDEO_REVEAL = 3.70;
-    const T_DOT_DISSOLVE_END = 3.86;
+    const T_DOT_DISSOLVE_END = 4.00;
     const T_GRAIN_FADE_START = 3.70;
-    const T_GRAIN_FADE_END = 3.96;
-    const T_VIDEO_FULL = 3.96;
-    const T_END = 4.00;
+    const T_GRAIN_FADE_END = 4.30;
+    const T_VIDEO_FULL = 4.30;
+    const T_END = 4.35;
     const INK_HEAL_DUR = 0.10;
     const FIBER_TILE_SIZE = 256;
     const STIPPLE_H = 256;
@@ -2269,36 +2269,77 @@ gsap.registerPlugin(ScrollTrigger);
     };
 
     var drawImpactFibers = function (context: CanvasRenderingContext2D, g: IntroGeometry, t: number) {
-      if (!paperPattern) return;
+      if (!paperPattern || !sweepCtx) return;
       var impactPattern = paperPattern;
-      var contacts = [T_DOT_LAND, T_DOT_LAUNCH, T_W_HIT, T_O_LAND, T_BONK, T_N_LAND, T_DROP_HIT];
-      contacts.forEach(function (hit, index) {
-        var age = t - hit;
-        if (age < 0 || age >= 0.12) return;
-        var dot = computeDotState(g, hit);
+      var sCtx = sweepCtx;
+      var vw = window.innerWidth;
+      var vh = window.innerHeight;
+      var contacts = [
+        { hit: T_DOT_LAND, dur: 0.30, r: g.isNarrow ? 44 : 100 },
+        { hit: T_DOT_LAUNCH, dur: 0.30, r: g.isNarrow ? 44 : 100 },
+        { hit: T_W_HIT, dur: 0.36, r: g.isNarrow ? 60 : 140 },
+        { hit: T_O_LAND, dur: 0.22, r: g.isNarrow ? 36 : 80 },
+        { hit: T_BONK, dur: 0.22, r: g.isNarrow ? 36 : 80 },
+        { hit: T_N_LAND, dur: 0.30, r: g.isNarrow ? 44 : 100 },
+        { hit: T_DROP_HIT, dur: 0.36, r: g.isNarrow ? 60 : 140 }
+      ];
+      contacts.forEach(function (spec, index) {
+        var age = t - spec.hit;
+        if (age < 0 || age >= spec.dur) return;
+        var dot = computeDotState(g, spec.hit);
         var x = dot.x;
         var y = dot.y + dot.r;
         if (index === 3) { x = g.oGlyph.holeCX; y = g.oGlyph.inkBottom + 2; }
         if (index === 4) { x = g.oGlyph.inkRight + 2; y = g.oGlyph.inkTop; }
-        var attack = easeOutCubic(clamp01(age / 0.03));
-        var alpha = age < 0.03 ? attack : 1 - easeOutQuad((age - 0.03) / 0.09);
-        var reach = (g.isNarrow ? 32 : 72) * (index === 2 || index === 6 ? 1.35 : 1);
+        var cx = maskOriginX + x;
+        var cy = maskOriginY + y;
+        var spread = Math.max(0.08, easeOutCubic(clamp01(age / 0.09)));
+        var rx = spec.r * spread;
+        var ry = rx * 0.92;
+        var centerAlpha = age < 0.035
+          ? easeOutCubic(age / 0.035)
+          : Math.pow(1 - clamp01((age - 0.035) / (spec.dur - 0.035)), 1.6);
+        if (centerAlpha <= 0.004) return;
+        var bx = Math.max(0, Math.floor(cx - rx - 4));
+        var by = Math.max(0, Math.floor(cy - rx - 4));
+        var bx2 = Math.min(sweepCanvas.width, Math.ceil(cx + rx + 4));
+        var by2 = Math.min(sweepCanvas.height, Math.ceil(cy + rx + 4));
+        var bw = bx2 - bx;
+        var bh = by2 - by;
+        if (bw <= 0 || bh <= 0) return;
+
+        sCtx.save();
+        sCtx.setTransform(1, 0, 0, 1, 0, 0);
+        sCtx.clearRect(bx, by, bw, bh);
+        sCtx.fillStyle = impactPattern;
+        sCtx.fillRect(bx, by, bw, bh);
+        sCtx.fillRect(bx, by, bw, bh);
+        sCtx.globalCompositeOperation = 'destination-in';
+        sCtx.translate(cx, cy);
+        sCtx.rotate(-0.18);
+        sCtx.scale(rx, ry);
+        var radialMask = sCtx.createRadialGradient(0, 0, 0, 0, 0, 1);
+        radialMask.addColorStop(0, 'rgba(0,0,0,1)');
+        radialMask.addColorStop(0.5, 'rgba(0,0,0,0.4)');
+        radialMask.addColorStop(0.85, 'rgba(0,0,0,0.1)');
+        radialMask.addColorStop(1, 'rgba(0,0,0,0)');
+        sCtx.fillStyle = radialMask;
+        sCtx.beginPath();
+        sCtx.arc(0, 0, 1, 0, Math.PI * 2);
+        sCtx.fill();
+        sCtx.restore();
+
         context.save();
-        context.translate(maskOriginX, maskOriginY);
-        context.beginPath();
-        context.ellipse(x, y, Math.max(1, reach * attack), g.isNarrow ? 13 : 28, -0.18, 0, Math.PI * 2);
-        context.clip();
         if (index === 3 || index === 4) {
+          context.translate(maskOriginX, maskOriginY);
           context.beginPath();
-          context.rect(-maskOriginX, -maskOriginY, window.innerWidth, window.innerHeight);
+          context.rect(-maskOriginX, -maskOriginY, vw, vh);
           context.rect(g.oGlyph.holeLeft - 1, g.oGlyph.holeTop - 1, g.oGlyph.holeW + 2, g.oGlyph.holeH + 2);
           context.clip('evenodd');
+          context.translate(-maskOriginX, -maskOriginY);
         }
-        context.translate(-maskOriginX, -maskOriginY);
-        context.fillStyle = impactPattern;
-        context.globalAlpha = alpha * 0.95;
-        context.fillRect(0, 0, window.innerWidth, window.innerHeight);
-        context.fillRect(0, 0, window.innerWidth, window.innerHeight);
+        context.globalAlpha = centerAlpha;
+        context.drawImage(sweepCanvas, bx, by, bw, bh, bx, by, bw, bh);
         context.restore();
       });
     };
@@ -3336,20 +3377,20 @@ gsap.registerPlugin(ScrollTrigger);
 
     var getRippleState = function (g: IntroGeometry, t: number) {
       var u = clamp01((t - T_VIDEO_REVEAL) / (T_VIDEO_FULL - T_VIDEO_REVEAL));
-      var band = g.isNarrow ? 26 : 92;
-      var wordRadius = Math.min(g.maxDist * 0.22, g.titleFontSize * 1.7);
+      var band = g.isNarrow ? 32 : 104;
+      var wordRadius = Math.min(g.maxDist * 0.30, g.titleFontSize * 2.25);
       var elapsed = Math.max(0, t - T_VIDEO_REVEAL);
-      var radius = elapsed <= 0.07
-        ? lerp(g.endR * 1.5, wordRadius, easeOutQuad(elapsed / 0.07))
-        : lerp(wordRadius, g.maxDist + band, easeOutCubic(clamp01((elapsed - 0.07) / 0.19)));
-      var shakeU = (t - T_VIDEO_REVEAL) / 0.09;
+      var radius = elapsed <= 0.15
+        ? lerp(g.endR * 1.5, wordRadius, easeOutQuad(elapsed / 0.15))
+        : lerp(wordRadius, g.maxDist + band * 0.35, Math.pow(clamp01((elapsed - 0.15) / 0.45), 0.85));
+      var shakeU = (t - T_VIDEO_REVEAL) / 0.12;
       var shake = shakeU < 0 || shakeU >= 1 ? 0
         : shakeU < 0.45 ? -(1 - shakeU / 0.45)
         : 0.5 * (1 - (shakeU - 0.45) / 0.55);
       return {
         radius: radius,
         band: band,
-        amplitude: (g.isNarrow ? 1.5 : 3.5) * (1 - Math.pow(u, 6)),
+        amplitude: (g.isNarrow ? 1.8 : 4.2) * (1 - Math.pow(u, 4)),
         shake: shake * (g.isNarrow ? 1 : 2)
       };
     };
@@ -3362,7 +3403,14 @@ gsap.registerPlugin(ScrollTrigger);
       var dy = y - g.endY;
       var distance = Math.hypot(dx, dy);
       var q = (distance - state.radius) / state.band;
-      var bend = Math.abs(q) < 1 ? Math.sin(q * Math.PI) * state.amplitude : 0;
+      var bend = 0;
+      if (q >= 0 && q < 0.7) {
+        var lead = Math.cos((q / 0.7) * Math.PI * 0.5);
+        bend = lead * lead * state.amplitude;
+      } else if (q < 0 && q > -1.5) {
+        var wake = -q / 1.5;
+        bend = Math.cos(wake * Math.PI * 1.75) * Math.pow(1 - wake * wake, 2.7) * state.amplitude;
+      }
       var centerLock = clamp01((distance - g.endR * 1.5 - tile) / tile);
       return {
         x: (dx / Math.max(1, distance) * bend + state.shake) * centerLock,
@@ -3400,7 +3448,14 @@ gsap.registerPlugin(ScrollTrigger);
           vec2 delta=p-center;
           float distance=length(delta);
           float q=(distance-wave.x)/wave.y;
-          float bend=abs(q)<1.?sin(q*3.14159265)*wave.z:0.;
+          float bend=0.;
+          if(q>=0.&&q<.7){
+            float lead=cos((q/.7)*1.57079633);
+            bend=lead*lead*wave.z;
+          }else if(q<0.&&q>-1.5){
+            float wake=-q/1.5;
+            bend=cos(wake*5.49778714)*pow(1.-wake*wake,2.7)*wave.z;
+          }
           float locked=smoothstep(lockRadius,lockRadius*1.7,distance);
           vec2 offset=(delta/max(1.,distance)*bend+vec2(wave.w,wave.w*.65))*locked;
           vec2 source=(p-offset)/size;
