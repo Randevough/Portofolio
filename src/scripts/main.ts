@@ -926,6 +926,11 @@ gsap.registerPlugin(ScrollTrigger);
     const INK_HEAL_DUR = 0.10;
     const FIBER_TILE_SIZE = 256;
     const STIPPLE_H = 256;
+    const HALFTONE_ANGLE = Math.PI / 6;
+    const HALFTONE_COS = Math.cos(HALFTONE_ANGLE);
+    const HALFTONE_SIN = Math.sin(HALFTONE_ANGLE);
+    const HALFTONE_EDGE_BUCKETS = 12;
+    const TWO_PI = Math.PI * 2;
     const VIDEO_CROSSFADE_MS = 220;
 
     var dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -955,10 +960,9 @@ gsap.registerPlugin(ScrollTrigger);
     var sweepCtx = sweepCanvas.getContext('2d', { alpha: true });
     var paperTileCanvas: HTMLCanvasElement | null = null;
     var paperPattern: CanvasPattern | null = null;
-    var impactTileCanvas: HTMLCanvasElement | null = null;
-    var impactPattern: CanvasPattern | null = null;
-    var impactBufferCanvas = document.createElement('canvas');
-    var impactBufferCtx = impactBufferCanvas.getContext('2d', { alpha: true });
+    var halftoneCoreBuf: number[] = [];
+    var halftoneEdgeBufs: number[][] = [];
+    for (var hbInit = 0; hbInit < HALFTONE_EDGE_BUCKETS; hbInit++) halftoneEdgeBufs.push([]);
     var rippleCanvas = document.createElement('canvas');
     var rippleCtx = rippleCanvas.getContext('2d');
     var stippleRightCanvas: HTMLCanvasElement | null = null;
@@ -2078,35 +2082,6 @@ gsap.registerPlugin(ScrollTrigger);
         if (introCtx) paperPattern = introCtx.createPattern(pCanvas, 'repeat');
       }
 
-      if (!impactTileCanvas) {
-        var iCanvas = document.createElement('canvas');
-        iCanvas.width = FIBER_TILE_SIZE;
-        iCanvas.height = FIBER_TILE_SIZE;
-        var iTileCtx = iCanvas.getContext('2d');
-        if (iTileCtx) {
-          var irng = createSeededRng(172903);
-          iTileCtx.lineCap = 'round';
-          for (var ii = 0; ii < 240; ii++) {
-            var ia = irng() * Math.PI * 2;
-            if (irng() < 0.45) ia = (irng() - 0.5) * 0.55;
-            var ilen = 7 + irng() * 19;
-            drawWrappedFiber(iTileCtx, '255,255,255', irng() * FIBER_TILE_SIZE, irng() * FIBER_TILE_SIZE, ia, ilen, (irng() - 0.5) * ilen * 0.35, 0.9 + irng() * 0.5, 0.75 + irng() * 0.25);
-          }
-          for (var ij = 0; ij < 26; ij++) {
-            var ila = (irng() - 0.5) * 1.1;
-            var ill = 26 + irng() * 34;
-            drawWrappedFiber(iTileCtx, '255,255,255', irng() * FIBER_TILE_SIZE, irng() * FIBER_TILE_SIZE, ila, ill, (irng() - 0.5) * 10, 0.95 + irng() * 0.45, 0.78 + irng() * 0.22);
-          }
-          for (var ik = 0; ik < 110; ik++) {
-            iTileCtx.fillStyle = 'rgba(255,255,255,' + (0.75 + irng() * 0.25).toFixed(3) + ')';
-            var isz = 0.9 + irng() * 0.7;
-            iTileCtx.fillRect(irng() * FIBER_TILE_SIZE, irng() * FIBER_TILE_SIZE, isz, isz);
-          }
-        }
-        impactTileCanvas = iCanvas;
-        if (introCtx) impactPattern = introCtx.createPattern(iCanvas, 'repeat');
-      }
-
       stippleToothW = isNarrow ? 3 : 4;
       if (!stippleRightCanvas) {
         var rCanvas = document.createElement('canvas');
@@ -2323,12 +2298,12 @@ gsap.registerPlugin(ScrollTrigger);
       }
     };
 
-    var drawImpactFibers = function (context: CanvasRenderingContext2D, g: IntroGeometry, t: number) {
-      if (!impactPattern || !impactBufferCtx) return;
-      var iPattern = impactPattern;
-      var iCtx = impactBufferCtx;
+    var drawImpactHalftone = function (context: CanvasRenderingContext2D, g: IntroGeometry, t: number) {
       var vw = window.innerWidth;
       var vh = window.innerHeight;
+      var spacing = g.isNarrow ? 4 : 5;
+      var maxDotR = g.isNarrow ? 1.0 : 1.5;
+      var minDotR = 0.5;
       var holeL = g.oGlyph.holeLeft - 1;
       var holeT = g.oGlyph.holeTop - 1;
       var holeR = g.oGlyph.holeRight + 1;
@@ -2352,67 +2327,127 @@ gsap.registerPlugin(ScrollTrigger);
         if (index === 4) { x = g.oGlyph.inkRight + 2; y = g.oGlyph.inkTop; }
         var cx = maskOriginX + x;
         var cy = maskOriginY + y;
+
+        // Punch in at 35ms, hold peak while the reveal reaches full radius at 90ms, then shrink and fade.
         var spread = Math.max(0.08, easeOutCubic(clamp01(age / 0.09)));
-        var rx = spec.r * spread;
-        var ry = rx * 0.92;
-        var centerAlpha = age < 0.035
-          ? easeOutCubic(age / 0.035)
-          : age < 0.065
-            ? 1
-            : Math.pow(1 - clamp01((age - 0.065) / (spec.dur - 0.065)), 1.6);
-        if (centerAlpha <= 0.004) return;
-        var bx = Math.max(0, Math.floor(cx - rx - 4));
-        var by = Math.max(0, Math.floor(cy - rx - 4));
-        var bx2 = Math.min(vw, Math.ceil(cx + rx + 4));
-        var by2 = Math.min(vh, Math.ceil(cy + rx + 4));
-        var bw = bx2 - bx;
-        var bh = by2 - by;
-        if (bw <= 0 || bh <= 0) return;
+        var holdEnd = Math.min(0.095, spec.dur * 0.45);
+        var envAlpha = 1;
+        var dotScale = 1;
+        if (age < 0.035) {
+          envAlpha = easeOutCubic(age / 0.035);
+        } else if (age > holdEnd) {
+          var tailU = clamp01((age - holdEnd) / (spec.dur - holdEnd));
+          envAlpha = Math.pow(1 - tailU, 1.6);
+          dotScale = Math.pow(1 - tailU, 0.8);
+        }
+        if (envAlpha <= 0.004 || dotScale <= 0.05) return;
 
-        var bufW = Math.max(1, Math.round(bw * dpr));
-        var bufH = Math.max(1, Math.round(bh * dpr));
-        if (impactBufferCanvas.width < bufW) impactBufferCanvas.width = bufW;
-        if (impactBufferCanvas.height < bufH) impactBufferCanvas.height = bufH;
+        var activeR = spec.r * spread;
+        var activeR2 = activeR * activeR;
+        var boundR = activeR + maxDotR + 0.5;
+        // Anchor the 30deg dot lattice to poster coordinates so dots stay locked as the reveal expands.
+        var uc = x * HALFTONE_COS + y * HALFTONE_SIN;
+        var vc = -x * HALFTONE_SIN + y * HALFTONE_COS;
+        var colMin = Math.floor((uc - boundR) / spacing);
+        var colMax = Math.ceil((uc + boundR) / spacing);
+        var rowMin = Math.floor((vc - boundR) / spacing);
+        var rowMax = Math.ceil((vc + boundR) / spacing);
 
-        iCtx.save();
-        iCtx.setTransform(1, 0, 0, 1, 0, 0);
-        iCtx.clearRect(0, 0, bufW, bufH);
-        var tileOffX = -Math.round(bx * dpr);
-        var tileOffY = -Math.round(by * dpr);
-        iCtx.translate(tileOffX, tileOffY);
-        iCtx.fillStyle = iPattern;
-        iCtx.fillRect(-tileOffX, -tileOffY, bufW, bufH);
-        iCtx.restore();
+        halftoneCoreBuf.length = 0;
+        for (var hbReset = 0; hbReset < HALFTONE_EDGE_BUCKETS; hbReset++) {
+          halftoneEdgeBufs[hbReset].length = 0;
+        }
 
-        iCtx.save();
-        iCtx.setTransform(dpr, 0, 0, dpr, -bx * dpr, -by * dpr);
-        iCtx.globalCompositeOperation = 'destination-in';
-        iCtx.translate(cx, cy);
-        iCtx.rotate(-0.18);
-        iCtx.scale(rx, ry);
-        var radialMask = iCtx.createRadialGradient(0, 0, 0, 0, 0, 1);
-        radialMask.addColorStop(0, 'rgba(0,0,0,1)');
-        radialMask.addColorStop(0.15, 'rgba(0,0,0,1)');
-        radialMask.addColorStop(0.5, 'rgba(0,0,0,0.65)');
-        radialMask.addColorStop(0.85, 'rgba(0,0,0,0.2)');
-        radialMask.addColorStop(1, 'rgba(0,0,0,0)');
-        iCtx.fillStyle = radialMask;
-        iCtx.beginPath();
-        iCtx.arc(0, 0, 1, 0, Math.PI * 2);
-        iCtx.fill();
-        iCtx.restore();
+        for (var row = rowMin; row <= rowMax; row++) {
+          var v = row * spacing;
+          var dv = v - vc;
+          var dv2 = dv * dv;
+          if (dv2 >= activeR2) continue;
+          var vSin = v * HALFTONE_SIN;
+          var vCos = v * HALFTONE_COS;
+          for (var col = colMin; col <= colMax; col++) {
+            var u = col * spacing;
+            var du = u - uc;
+            var dist2 = du * du + dv2;
+            if (dist2 >= activeR2) continue;
+            var px = maskOriginX + u * HALFTONE_COS - vSin;
+            var py = maskOriginY + u * HALFTONE_SIN + vCos;
+            if (px < -maxDotR || px > vw + maxDotR || py < -maxDotR || py > vh + maxDotR) continue;
+
+            var rNorm = Math.sqrt(dist2) / activeR;
+            var dotR: number;
+            var edgeAlpha: number;
+            if (rNorm <= 0.18) {
+              dotR = maxDotR * dotScale;
+              edgeAlpha = 1;
+            } else if (rNorm <= 0.75) {
+              dotR = lerp(maxDotR, minDotR, (rNorm - 0.18) / 0.57) * dotScale;
+              edgeAlpha = 1;
+            } else {
+              var rimV = (rNorm - 0.75) / 0.25;
+              edgeAlpha = 1 - easeInQuad(rimV);
+              var rimScale = rNorm <= 0.85 ? 1 : 1 - (rNorm - 0.85) / 0.15;
+              dotR = minDotR * rimScale * dotScale;
+            }
+            if (dotR < 0.12) continue;
+
+            if (edgeAlpha >= 0.999) {
+              halftoneCoreBuf.push(px, py, dotR);
+            } else {
+              var bucket = Math.floor(edgeAlpha * HALFTONE_EDGE_BUCKETS);
+              if (bucket >= HALFTONE_EDGE_BUCKETS) bucket = HALFTONE_EDGE_BUCKETS - 1;
+              if (bucket < 0) bucket = 0;
+              halftoneEdgeBufs[bucket].push(px, py, dotR);
+            }
+          }
+        }
+
+        if (!halftoneCoreBuf.length) {
+          var hasEdge = false;
+          for (var chk = 0; chk < HALFTONE_EDGE_BUCKETS; chk++) {
+            if (halftoneEdgeBufs[chk].length) { hasEdge = true; break; }
+          }
+          if (!hasEdge) return;
+        }
 
         context.save();
         var nearX = Math.max(maskOriginX + holeL, Math.min(cx, maskOriginX + holeR));
         var nearY = Math.max(maskOriginY + holeT, Math.min(cy, maskOriginY + holeB));
-        if (Math.hypot(cx - nearX, cy - nearY) <= rx + 2) {
+        if (Math.hypot(cx - nearX, cy - nearY) <= activeR + maxDotR + 1.5) {
           context.beginPath();
           context.rect(0, 0, vw, vh);
           context.rect(maskOriginX + holeL, maskOriginY + holeT, holeR - holeL, holeB - holeT);
           context.clip('evenodd');
         }
-        context.globalAlpha = centerAlpha;
-        context.drawImage(impactBufferCanvas, 0, 0, bufW, bufH, bx, by, bufW / dpr, bufH / dpr);
+        context.fillStyle = '#FFFFFF';
+        if (halftoneCoreBuf.length) {
+          context.globalAlpha = envAlpha;
+          context.beginPath();
+          for (var ci = 0; ci < halftoneCoreBuf.length; ci += 3) {
+            var dxC = halftoneCoreBuf[ci];
+            var dyC = halftoneCoreBuf[ci + 1];
+            var drC = halftoneCoreBuf[ci + 2];
+            context.moveTo(dxC + drC, dyC);
+            context.arc(dxC, dyC, drC, 0, TWO_PI);
+          }
+          context.fill();
+        }
+        for (var bi = 0; bi < HALFTONE_EDGE_BUCKETS; bi++) {
+          var edgeBuf = halftoneEdgeBufs[bi];
+          if (!edgeBuf.length) continue;
+          var bucketAlpha = envAlpha * ((bi + 0.5) / HALFTONE_EDGE_BUCKETS);
+          if (bucketAlpha <= 0.01) continue;
+          context.globalAlpha = bucketAlpha;
+          context.beginPath();
+          for (var ei = 0; ei < edgeBuf.length; ei += 3) {
+            var dxE = edgeBuf[ei];
+            var dyE = edgeBuf[ei + 1];
+            var drE = edgeBuf[ei + 2];
+            context.moveTo(dxE + drE, dyE);
+            context.arc(dxE, dyE, drE, 0, TWO_PI);
+          }
+          context.fill();
+        }
         context.restore();
       });
     };
@@ -3680,7 +3715,7 @@ gsap.registerPlugin(ScrollTrigger);
       var dot = computeDotState(g, t);
       var vu = t <= T_VIDEO_REVEAL ? 0 : clamp01((t - T_VIDEO_REVEAL) / (T_VIDEO_FULL - T_VIDEO_REVEAL));
       drawPaperAmbience(context, g, t);
-      drawImpactFibers(context, g, t);
+      drawImpactHalftone(context, g, t);
 
       context.save();
       context.translate(maskOriginX, maskOriginY);
@@ -3867,12 +3902,12 @@ gsap.registerPlugin(ScrollTrigger);
       rippleCanvas.height = 0;
       sweepCanvas.width = 0;
       sweepCanvas.height = 0;
-      impactBufferCanvas.width = 0;
-      impactBufferCanvas.height = 0;
+      halftoneCoreBuf.length = 0;
+      for (var hbClear = 0; hbClear < halftoneEdgeBufs.length; hbClear++) {
+        halftoneEdgeBufs[hbClear].length = 0;
+      }
       paperPattern = null;
       paperTileCanvas = null;
-      impactPattern = null;
-      impactTileCanvas = null;
       stippleRightPattern = null;
       stippleLeftPattern = null;
       stippleRightCanvas = null;
