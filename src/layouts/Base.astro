@@ -146,7 +146,7 @@ const schemaData = {
 <meta name="theme-color" content="#121211">
 <meta name="google-site-verification" content="ws6bbgVD92MH1Oy8r5Tt9U_n7PkneGLB2aq3X3GW6As">
 <meta name="referrer" content="strict-origin-when-cross-origin">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-C4/QTPlJWYiawTABdqp7N7kvjFuw6yBwKPUn6vjKFKs='; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; media-src 'self'; connect-src 'self' https://api.web3forms.com; form-action 'self' https://api.web3forms.com; object-src 'none'; base-uri 'none'; frame-src 'none'; script-src-attr 'none'; upgrade-insecure-requests;">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-JamnHgUlyjhYvdw/2vyD2eoJ/uOg9HrJeQyBEnNumYw='; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; media-src 'self'; connect-src 'self' https://api.web3forms.com; form-action 'self' https://api.web3forms.com; object-src 'none'; base-uri 'none'; frame-src 'none'; script-src-attr 'none'; upgrade-insecure-requests;">
 
 <meta property="og:type" content={isCaseStudy ? 'article' : 'profile'}>
 <meta property="og:url" content={canonicalURL}>
@@ -181,8 +181,14 @@ const schemaData = {
 <script is:inline>
 (function(){var d=document.documentElement,c=[];
 try{
-  if(!window.matchMedia('(prefers-reduced-motion: reduce)').matches)c.push('motion');
+  var rm=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if(!rm)c.push('motion');
   if(window.matchMedia('(hover:hover) and (pointer:fine)').matches)c.push('fine');
+  var nav=performance.getEntriesByType&&performance.getEntriesByType('navigation')[0];
+  var isBF=nav&&nav.type==='back_forward';
+  var isHome=location.pathname==='/'||location.pathname==='/index.html';
+  var seen=sessionStorage.getItem('rv_hero_intro_done')==='1';
+  if(!rm&&isHome&&!isBF&&!seen&&!location.hash&&(window.scrollY||0)<=8)c.push('hero-intro');
 }catch(e){}
 if(c.length)d.className=(d.className+' '+c.join(' ')).trim();})();
 </script>
