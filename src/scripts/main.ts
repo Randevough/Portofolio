@@ -902,11 +902,11 @@ gsap.registerPlugin(ScrollTrigger);
     const T_VIDEO_PLAY = 3.40;
     const T_OVERSHOOT_END = 3.50;
     const T_LINE3_INK_END = 3.50;
-    const T_PULLBACK_START = 3.51;
+    const T_PULLBACK_START = 3.50;
     const T_SETTLE_X = 3.60;
     const T_HOLD_END = 3.70;
     const T_VIDEO_REVEAL = 3.70;
-    const T_DOT_DISSOLVE_END = 3.96;
+    const T_DOT_DISSOLVE_END = 3.86;
     const T_GRAIN_FADE_START = 3.70;
     const T_GRAIN_FADE_END = 3.96;
     const T_VIDEO_FULL = 3.96;
@@ -2268,6 +2268,41 @@ gsap.registerPlugin(ScrollTrigger);
       }
     };
 
+    var drawImpactFibers = function (context: CanvasRenderingContext2D, g: IntroGeometry, t: number) {
+      if (!paperPattern) return;
+      var impactPattern = paperPattern;
+      var contacts = [T_DOT_LAND, T_DOT_LAUNCH, T_W_HIT, T_O_LAND, T_BONK, T_N_LAND, T_DROP_HIT];
+      contacts.forEach(function (hit, index) {
+        var age = t - hit;
+        if (age < 0 || age >= 0.12) return;
+        var dot = computeDotState(g, hit);
+        var x = dot.x;
+        var y = dot.y + dot.r;
+        if (index === 3) { x = g.oGlyph.holeCX; y = g.oGlyph.inkBottom + 2; }
+        if (index === 4) { x = g.oGlyph.inkRight + 2; y = g.oGlyph.inkTop; }
+        var attack = easeOutCubic(clamp01(age / 0.03));
+        var alpha = age < 0.03 ? attack : 1 - easeOutQuad((age - 0.03) / 0.09);
+        var reach = (g.isNarrow ? 32 : 72) * (index === 2 || index === 6 ? 1.35 : 1);
+        context.save();
+        context.translate(maskOriginX, maskOriginY);
+        context.beginPath();
+        context.ellipse(x, y, Math.max(1, reach * attack), g.isNarrow ? 13 : 28, -0.18, 0, Math.PI * 2);
+        context.clip();
+        if (index === 3 || index === 4) {
+          context.beginPath();
+          context.rect(-maskOriginX, -maskOriginY, window.innerWidth, window.innerHeight);
+          context.rect(g.oGlyph.holeLeft - 1, g.oGlyph.holeTop - 1, g.oGlyph.holeW + 2, g.oGlyph.holeH + 2);
+          context.clip('evenodd');
+        }
+        context.translate(-maskOriginX, -maskOriginY);
+        context.fillStyle = impactPattern;
+        context.globalAlpha = alpha * 0.95;
+        context.fillRect(0, 0, window.innerWidth, window.innerHeight);
+        context.fillRect(0, 0, window.innerWidth, window.innerHeight);
+        context.restore();
+      });
+    };
+
     var drawDebossImpressions = function (context: CanvasRenderingContext2D, g: IntroGeometry, t: number) {
       if (!textCtx || maskW <= 0 || maskH <= 0) return;
       var tCtx = textCtx;
@@ -2746,7 +2781,7 @@ gsap.registerPlugin(ScrollTrigger);
       if (t <= T_OVERSHOOT_END) {
         var ru = easeOutCubic((t - T_DROP_HIT) / (T_OVERSHOOT_END - T_DROP_HIT));
         var tinyBounce = Math.sin(Math.min(1, ru * 1.4) * Math.PI) * g.endR * 0.34 * (1 - ru);
-        var sqDecay = ru < 0.38 ? easeOutCubic(ru / 0.38) : 1;
+        var sqDecay = easeInOutSine(clamp01((t - T_DROP_HIT) / 0.065));
         return {
           x: lerp(baseHitX, overshootX, ru),
           y: g.endY - tinyBounce,
@@ -2788,7 +2823,7 @@ gsap.registerPlugin(ScrollTrigger);
         };
       }
 
-      // Hold completely locked on the exact period center (3.62-3.72s) before period-shape color dissolve.
+      // Hold completely locked on the exact period center (3.60-3.70s).
       return {
         x: g.endX,
         y: g.endY,
@@ -3302,14 +3337,19 @@ gsap.registerPlugin(ScrollTrigger);
     var getRippleState = function (g: IntroGeometry, t: number) {
       var u = clamp01((t - T_VIDEO_REVEAL) / (T_VIDEO_FULL - T_VIDEO_REVEAL));
       var band = g.isNarrow ? 26 : 92;
+      var wordRadius = Math.min(g.maxDist * 0.22, g.titleFontSize * 1.7);
+      var elapsed = Math.max(0, t - T_VIDEO_REVEAL);
+      var radius = elapsed <= 0.07
+        ? lerp(g.endR * 1.5, wordRadius, easeOutQuad(elapsed / 0.07))
+        : lerp(wordRadius, g.maxDist + band, easeOutCubic(clamp01((elapsed - 0.07) / 0.19)));
       var shakeU = (t - T_VIDEO_REVEAL) / 0.09;
       var shake = shakeU < 0 || shakeU >= 1 ? 0
         : shakeU < 0.45 ? -(1 - shakeU / 0.45)
         : 0.5 * (1 - (shakeU - 0.45) / 0.55);
       return {
-        radius: lerp(-band, g.maxDist + band, easeOutCubic(u)),
+        radius: radius,
         band: band,
-        amplitude: g.isNarrow ? 1.25 : 2.8,
+        amplitude: (g.isNarrow ? 1.5 : 3.5) * (1 - Math.pow(u, 6)),
         shake: shake * (g.isNarrow ? 1 : 2)
       };
     };
@@ -3477,6 +3517,29 @@ gsap.registerPlugin(ScrollTrigger);
       context.restore();
     };
 
+    var drawRippleRing = function (context: CanvasRenderingContext2D, g: IntroGeometry, t: number) {
+      if (t < T_VIDEO_REVEAL || t >= T_VIDEO_FULL) return;
+      var u = clamp01((t - T_VIDEO_REVEAL) / (T_VIDEO_FULL - T_VIDEO_REVEAL));
+      var state = getRippleState(g, t);
+      context.save();
+      context.translate(maskOriginX, maskOriginY);
+      context.beginPath();
+      context.rect(-12, -12, maskW + 24, maskH + 24);
+      context.clip();
+      context.globalAlpha = 0.94 * (1 - easeInQuad(clamp01((u - 0.55) / 0.45)));
+      var ringInk = context.createLinearGradient(0, -12, 0, maskH + 12);
+      ringInk.addColorStop(0, 'rgba(245,245,242,0)');
+      ringInk.addColorStop(0.05, '#F5F5F2');
+      ringInk.addColorStop(0.92, '#F5F5F2');
+      ringInk.addColorStop(1, 'rgba(245,245,242,0)');
+      context.strokeStyle = ringInk;
+      context.lineWidth = lerp(g.isNarrow ? 2 : 3, 1, u);
+      context.beginPath();
+      context.arc(g.endX, g.endY, state.radius, 0, Math.PI * 2);
+      context.stroke();
+      context.restore();
+    };
+
     var drawIntroFrame = function (context: CanvasRenderingContext2D, t: number) {
       var g = introGeom;
       if (!g || !textCtx || maskW === 0 || maskH === 0 || textCache.length < 3) return;
@@ -3489,6 +3552,7 @@ gsap.registerPlugin(ScrollTrigger);
       var dot = computeDotState(g, t);
       var vu = t <= T_VIDEO_REVEAL ? 0 : clamp01((t - T_VIDEO_REVEAL) / (T_VIDEO_FULL - T_VIDEO_REVEAL));
       drawPaperAmbience(context, g, t);
+      drawImpactFibers(context, g, t);
 
       context.save();
       context.translate(maskOriginX, maskOriginY);
@@ -3530,14 +3594,32 @@ gsap.registerPlugin(ScrollTrigger);
         }
       }
 
+      if (t >= T_VIDEO_REVEAL && t < T_DOT_DISSOLVE_END) {
+        var orangeFade = 1 - easeInOutSine(clamp01((t - T_VIDEO_REVEAL) / (T_DOT_DISSOLVE_END - T_VIDEO_REVEAL)));
+        context.save();
+        context.globalAlpha = orangeFade;
+        drawLine2Period(context, g, '#FF4A1C');
+        context.restore();
+      }
+
       drawPencilTicks(context, g.wGlyph, g.titleFontSize, t);
 
       if (!dot.inO && t < T_SETTLE_X) {
-        drawDot(context, dot);
+        if (t >= T_PULLBACK_START) {
+          context.save();
+          context.translate(dot.x, dot.y);
+          context.scale(dot.sx, dot.sy);
+          context.translate(-g.endX, -g.endY);
+          drawLine2Period(context, g, '#FF4A1C');
+          context.restore();
+        } else {
+          drawDot(context, dot);
+        }
       }
 
       context.restore();
       drawSurfaceRipple(context, g, t);
+      drawRippleRing(context, g, t);
       context.save();
       context.translate(maskOriginX, maskOriginY);
       drawEyebrowMorph(context, g, t);
