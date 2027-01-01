@@ -314,22 +314,20 @@ html.menu-open .navmenu{transform:none;visibility:visible;transition-delay:0s;}
   line-height:.98;color:var(--text);transition:opacity .25s var(--ease);}
 .hero__line{display:block;overflow:hidden;padding-bottom:.02em;}
 .hero__line > span{display:block;}
-html.motion.hero-intro .hero__domain{display:flex;animation:heroDomainFailsafe 1ms linear 1.2s forwards;}
+html.motion.hero-intro .hero__domain{display:flex;animation:heroDomainFailsafe 1ms linear 3.8s forwards;}
 html.motion.hero-intro-playing .hero__domain{display:flex;opacity:0;animation:none;}
+html.motion.hero-intro .hero__title{opacity:0;animation:heroIntroFailsafe 1ms linear 3.8s forwards;}
+html.motion.hero-intro .hero__line > span{transform:none;transition:none;animation:none;}
+html.motion.hero-intro-playing .hero__title{opacity:0;transition:none;animation:none;}
+html.motion.hero-intro-playing .hero__line > span{transform:none;transition:none;animation:none;}
 html.motion.hero-intro .hero__eyebrow,
 html.motion.hero-intro .hero__foot .hero__lede,
 html.motion.hero-intro .hero__foot .hero__actions,
-html.motion.hero-intro .hero__meta{opacity:0;transform:translateY(8px);
-  transition:none;animation:heroIntroFailsafe 1ms linear 1.2s forwards;}
-html.motion.hero-intro .hero__title{opacity:0;animation:heroIntroFailsafe 1ms linear 1.2s forwards;}
-html.motion.hero-intro .hero__line > span{transform:none;transition:none;animation:none;}
+html.motion.hero-intro .hero__meta,
 html.motion.hero-intro-playing .hero__eyebrow,
 html.motion.hero-intro-playing .hero__foot .hero__lede,
 html.motion.hero-intro-playing .hero__foot .hero__actions,
-html.motion.hero-intro-playing .hero__meta{opacity:0;transform:translateY(8px);
-  transition:none;animation:none;}
-html.motion.hero-intro-playing .hero__title{opacity:0;transition:none;animation:none;}
-html.motion.hero-intro-playing .hero__line > span{transform:none;transition:none;animation:none;}
+html.motion.hero-intro-playing .hero__meta{opacity:1;transform:none;transition:none;animation:none;}
 html.motion.hero-intro-instant .hero [data-fade],
 html.motion.hero-intro-instant .hero__line > span,
 html.motion.hero-intro-instant .hero__title,
