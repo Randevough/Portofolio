@@ -861,7 +861,15 @@ gsap.registerPlugin(ScrollTrigger);
     const lineSpans = Array.from(titleEl.querySelectorAll('.hero__line > span')) as HTMLElement[];
     const INTRO_SEEN_KEY = 'rv_hero_intro_done';
 
-    const T_ENTER_END = 0.35;
+    const T_STAMP_PEAK = 0.18;
+    const T_STAMP_DIP = 0.30;
+    const T_STAMP_SETTLE = 0.40;
+    const T_DOT_APEX = 0.25;
+    const T_DOT_LAND = 0.37;
+    const T_DOT_SETTLE = 0.47;
+    const T_OUTLINE_END = 0.56;
+    const T_SWEEP_START = 0.24;
+    const T_SWEEP_END = 1.04;
     const T_HOLD_DOMAIN = 1.00;
     const T_ANTICIP_END = 1.16;
     const T_DOT_LAUNCH = 1.16;
@@ -886,6 +894,9 @@ gsap.registerPlugin(ScrollTrigger);
     const T_SETTLE_X = 3.74;
     const T_VIDEO_REVEAL = 3.68;
     const T_END = 4.00;
+    const INK_HEAL_DUR = 0.10;
+    const FIBER_TILE_SIZE = 256;
+    const STIPPLE_H = 256;
 
     var dpr = Math.min(window.devicePixelRatio || 1, 2);
     var isCanvasReady = false;
@@ -908,6 +919,14 @@ gsap.registerPlugin(ScrollTrigger);
     var textCtx = textCanvas.getContext('2d', { alpha: true });
     var outlineCanvas = document.createElement('canvas');
     var outlineCtx = outlineCanvas.getContext('2d', { alpha: true });
+    var sweepCanvas = document.createElement('canvas');
+    var sweepCtx = sweepCanvas.getContext('2d', { alpha: true });
+    var paperTileCanvas: HTMLCanvasElement | null = null;
+    var paperPattern: CanvasPattern | null = null;
+    var stippleRightCanvas: HTMLCanvasElement | null = null;
+    var stippleRightPattern: CanvasPattern | null = null;
+    var stippleLeftPattern: CanvasPattern | null = null;
+    var stippleToothW = 4;
 
     interface TextSpanCache {
       text: string;
@@ -1648,6 +1667,8 @@ gsap.registerPlugin(ScrollTrigger);
         textCanvas.height = Math.round(rect.height * dpr);
         outlineCanvas.width = Math.round(rect.width * dpr);
         outlineCanvas.height = Math.round(rect.height * dpr);
+        sweepCanvas.width = Math.round(vw);
+        sweepCanvas.height = Math.round(vh);
       }
       updateMetrics();
     };
@@ -1885,6 +1906,245 @@ gsap.registerPlugin(ScrollTrigger);
       return { rot: rot, tx: tx };
     };
 
+    var createSeededRng = function (seed: number): () => number {
+      var s = seed >>> 0;
+      return function () {
+        s = (s + 0x6D2B79F5) >>> 0;
+        var t = Math.imul(s ^ (s >>> 15), 1 | s);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    };
+
+    var ensureIntroTextures = function (isNarrow: boolean) {
+      if (!paperTileCanvas) {
+        var pCanvas = document.createElement('canvas');
+        pCanvas.width = FIBER_TILE_SIZE;
+        pCanvas.height = FIBER_TILE_SIZE;
+        var pCtx = pCanvas.getContext('2d');
+        if (pCtx) {
+          var paperCtx = pCtx;
+          var rng = createSeededRng(172903);
+          paperCtx.lineCap = 'round';
+          // Draw tiled fibers across wrap offsets so seams never show on large screens.
+          var drawWrappedFiber = function (x0: number, y0: number, angle: number, len: number, bend: number, width: number, alpha: number) {
+            var x1 = x0 + Math.cos(angle) * len;
+            var y1 = y0 + Math.sin(angle) * len;
+            var nx = -Math.sin(angle);
+            var ny = Math.cos(angle);
+            var cx = (x0 + x1) * 0.5 + nx * bend;
+            var cy = (y0 + y1) * 0.5 + ny * bend;
+            paperCtx.strokeStyle = 'rgba(245,245,242,' + alpha.toFixed(3) + ')';
+            paperCtx.lineWidth = width;
+            for (var ox = -FIBER_TILE_SIZE; ox <= FIBER_TILE_SIZE; ox += FIBER_TILE_SIZE) {
+              for (var oy = -FIBER_TILE_SIZE; oy <= FIBER_TILE_SIZE; oy += FIBER_TILE_SIZE) {
+                var minX = Math.min(x0, x1, cx) + ox;
+                var maxX = Math.max(x0, x1, cx) + ox;
+                var minY = Math.min(y0, y1, cy) + oy;
+                var maxY = Math.max(y0, y1, cy) + oy;
+                if (maxX < -2 || minX > FIBER_TILE_SIZE + 2 || maxY < -2 || minY > FIBER_TILE_SIZE + 2) continue;
+                paperCtx.beginPath();
+                paperCtx.moveTo(x0 + ox, y0 + oy);
+                paperCtx.quadraticCurveTo(cx + ox, cy + oy, x1 + ox, y1 + oy);
+                paperCtx.stroke();
+              }
+            }
+          };
+
+          for (var i = 0; i < 240; i++) {
+            var angle = rng() * Math.PI * 2;
+            if (rng() < 0.45) angle = (rng() - 0.5) * 0.55;
+            var len = 7 + rng() * 19;
+            drawWrappedFiber(rng() * FIBER_TILE_SIZE, rng() * FIBER_TILE_SIZE, angle, len, (rng() - 0.5) * len * 0.35, 0.55 + rng() * 0.45, 0.28 + rng() * 0.52);
+          }
+          for (var j = 0; j < 26; j++) {
+            var la = (rng() - 0.5) * 1.1;
+            var ll = 26 + rng() * 34;
+            drawWrappedFiber(rng() * FIBER_TILE_SIZE, rng() * FIBER_TILE_SIZE, la, ll, (rng() - 0.5) * 10, 0.7 + rng() * 0.45, 0.34 + rng() * 0.36);
+          }
+          for (var k = 0; k < 110; k++) {
+            paperCtx.fillStyle = 'rgba(245,245,242,' + (0.22 + rng() * 0.45).toFixed(3) + ')';
+            var sz = 0.65 + rng() * 0.9;
+            paperCtx.fillRect(rng() * FIBER_TILE_SIZE, rng() * FIBER_TILE_SIZE, sz, sz);
+          }
+        }
+        paperTileCanvas = pCanvas;
+        if (introCtx) paperPattern = introCtx.createPattern(pCanvas, 'repeat');
+      }
+
+      stippleToothW = isNarrow ? 3 : 4;
+      if (!stippleRightCanvas) {
+        var rCanvas = document.createElement('canvas');
+        var lCanvas = document.createElement('canvas');
+        rCanvas.width = stippleToothW;
+        rCanvas.height = STIPPLE_H;
+        lCanvas.width = stippleToothW;
+        lCanvas.height = STIPPLE_H;
+        var rCtx = rCanvas.getContext('2d');
+        var lCtx = lCanvas.getContext('2d');
+        if (rCtx && lCtx) {
+          var srng = createSeededRng(428191);
+          for (var sy = 0; sy < STIPPLE_H; sy++) {
+            var rowJitter = (srng() - 0.5) * 0.26;
+            for (var sx = 0; sx < stippleToothW; sx++) {
+              var u = (sx + 0.5) / stippleToothW;
+              var prob = Math.pow(1 - u, 1.35) + rowJitter;
+              if (srng() < prob) {
+                var speckAlpha = clamp01(0.65 + (1 - u) * 0.35);
+                rCtx.fillStyle = 'rgba(0,0,0,' + speckAlpha.toFixed(3) + ')';
+                rCtx.fillRect(sx, sy, 1, 1);
+                lCtx.fillStyle = 'rgba(0,0,0,' + speckAlpha.toFixed(3) + ')';
+                lCtx.fillRect(stippleToothW - 1 - sx, sy, 1, 1);
+              }
+            }
+          }
+        }
+        stippleRightCanvas = rCanvas;
+        if (textCtx) {
+          stippleRightPattern = textCtx.createPattern(rCanvas, 'repeat-y');
+          stippleLeftPattern = textCtx.createPattern(lCanvas, 'repeat-y');
+        }
+      }
+    };
+
+    var getStampDomainScale = function (g: IntroGeometry, t: number): number {
+      var peak = g.isNarrow ? 1.10 : 1.18;
+      if (t <= 0) return 0.82;
+      if (t < T_STAMP_PEAK) return lerp(0.82, peak, easeOutCubic(t / T_STAMP_PEAK));
+      if (t < T_STAMP_DIP) return lerp(peak, 0.97, easeInOutCubic((t - T_STAMP_PEAK) / (T_STAMP_DIP - T_STAMP_PEAK)));
+      if (t < T_STAMP_SETTLE) return lerp(0.97, 1.00, easeOutCubic((t - T_STAMP_DIP) / (T_STAMP_SETTLE - T_STAMP_DIP)));
+      return 1.00;
+    };
+
+    var getOutlineEnter = function (t: number): number {
+      if (t <= T_STAMP_PEAK) return 0;
+      return easeOutCubic(clamp01((t - T_STAMP_PEAK) / (T_OUTLINE_END - T_STAMP_PEAK)));
+    };
+
+    var getDotScaleOffset = function (g: IntroGeometry, t: number) {
+      var eb = g.eyebrow;
+      var anchorX = eb.rafiStartX;
+      var anchorY = eb.domainBaselineY - eb.domainFontSize * 0.36;
+      var peak = g.isNarrow ? 1.10 : 1.18;
+      var s = getStampDomainScale(g, t);
+      var scaledX = anchorX + (g.startX - anchorX) * s;
+      var peakX = anchorX + (g.startX - anchorX) * peak;
+      var liftUnit = eb.domainFontSize;
+      var peakLift = liftUnit * (g.isNarrow ? 0.32 : 0.42);
+      var midLift = liftUnit * (g.isNarrow ? 0.16 : 0.24);
+      var alpha = easeOutCubic(clamp01(t / 0.10));
+
+      if (t < T_STAMP_PEAK) {
+        var u0 = easeOutCubic(clamp01(t / T_STAMP_PEAK));
+        return {
+          x: scaledX,
+          y: anchorY + (g.startY - anchorY) * s - midLift * u0,
+          r: g.startR * s,
+          sx: lerp(0.96, 1.04, u0),
+          sy: lerp(1.04, 0.96, u0),
+          alpha: alpha
+        };
+      }
+      if (t < T_DOT_APEX) {
+        var u1 = easeOutCubic(clamp01((t - T_STAMP_PEAK) / (T_DOT_APEX - T_STAMP_PEAK)));
+        return {
+          x: lerp(peakX, lerp(peakX, g.startX, 0.52), u1),
+          y: anchorY + (g.startY - anchorY) * peak - lerp(midLift, peakLift, u1),
+          r: g.startR * lerp(peak, peak * 1.06, u1),
+          sx: lerp(1.04, 0.94, u1),
+          sy: lerp(0.96, 1.07, u1),
+          alpha: 1
+        };
+      }
+      if (t < T_DOT_LAND) {
+        var u2 = easeInQuad(clamp01((t - T_DOT_APEX) / (T_DOT_LAND - T_DOT_APEX)));
+        var startDropX = lerp(peakX, g.startX, 0.52);
+        var startDropY = anchorY + (g.startY - anchorY) * peak - peakLift;
+        return {
+          x: lerp(startDropX, g.startX, u2),
+          y: lerp(startDropY, g.startY + 0.5, u2),
+          r: g.startR * lerp(peak * 1.06, 1.0, u2),
+          sx: lerp(0.94, 0.90, u2),
+          sy: lerp(1.07, 1.12, u2),
+          alpha: 1
+        };
+      }
+      var u3 = clamp01((t - T_DOT_LAND) / (T_DOT_SETTLE - T_DOT_LAND));
+      var hop = Math.sin(u3 * Math.PI) * liftUnit * (g.isNarrow ? 0.11 : 0.15) * (1 - u3 * 0.4);
+      var squash = Math.cos(u3 * Math.PI * 1.5) * Math.exp(-u3 * 4.2);
+      return {
+        x: g.startX,
+        y: g.startY - hop,
+        r: g.startR,
+        sx: 1 + 0.22 * squash,
+        sy: 1 - 0.19 * squash,
+        alpha: 1
+      };
+    };
+
+    var drawPaperAmbience = function (context: CanvasRenderingContext2D, g: IntroGeometry, t: number) {
+      var paperFade = 1 - easeInOutCubic(clamp01((t - 3.66) / (T_END - 3.66)));
+      if (paperFade <= 0.004 || !paperPattern) return;
+
+      var vw = window.innerWidth;
+      var vh = window.innerHeight;
+      context.save();
+      context.globalAlpha = 0.036 * paperFade;
+      context.fillStyle = paperPattern;
+      context.fillRect(0, 0, vw, vh);
+      context.restore();
+
+      if (g.isNarrow || !sweepCtx || t < T_SWEEP_START || t > T_SWEEP_END) return;
+
+      var su = clamp01((t - T_SWEEP_START) / (T_SWEEP_END - T_SWEEP_START));
+      var bandEnv = Math.sin(su * Math.PI);
+      if (bandEnv <= 0.01) return;
+
+      var travel = lerp(-0.42, 1.42, easeInOutSine(su));
+      var diagCenterX = vw * travel;
+      var diagCenterY = vh * travel;
+      var spanX = vw * 0.28;
+      var spanY = vh * 0.28;
+
+      var sheenGrad = context.createLinearGradient(
+        diagCenterX - spanX,
+        diagCenterY - spanY,
+        diagCenterX + spanX,
+        diagCenterY + spanY
+      );
+      sheenGrad.addColorStop(0, 'rgba(245,245,242,0)');
+      sheenGrad.addColorStop(0.5, 'rgba(245,245,242,' + (0.022 * bandEnv * paperFade).toFixed(4) + ')');
+      sheenGrad.addColorStop(1, 'rgba(245,245,242,0)');
+      context.save();
+      context.fillStyle = sheenGrad;
+      context.fillRect(0, 0, vw, vh);
+      context.restore();
+
+      sweepCtx.save();
+      sweepCtx.setTransform(1, 0, 0, 1, 0, 0);
+      sweepCtx.clearRect(0, 0, sweepCanvas.width, sweepCanvas.height);
+      sweepCtx.fillStyle = paperPattern;
+      sweepCtx.fillRect(0, 0, sweepCanvas.width, sweepCanvas.height);
+      sweepCtx.globalCompositeOperation = 'destination-in';
+      var fiberMask = sweepCtx.createLinearGradient(
+        diagCenterX - spanX,
+        diagCenterY - spanY,
+        diagCenterX + spanX,
+        diagCenterY + spanY
+      );
+      fiberMask.addColorStop(0, 'rgba(0,0,0,0)');
+      fiberMask.addColorStop(0.5, 'rgba(0,0,0,1)');
+      fiberMask.addColorStop(1, 'rgba(0,0,0,0)');
+      sweepCtx.fillStyle = fiberMask;
+      sweepCtx.fillRect(0, 0, sweepCanvas.width, sweepCanvas.height);
+      sweepCtx.restore();
+
+      context.save();
+      context.globalAlpha = 0.088 * bandEnv * paperFade;
+      context.drawImage(sweepCanvas, 0, 0, vw, vh);
+      context.restore();
+    };
+
     var computeDotState = function (g: IntroGeometry, t: number): DotState {
       var w = g.wGlyph;
       var o = g.oGlyph;
@@ -1923,16 +2183,16 @@ gsap.registerPlugin(ScrollTrigger);
       var overshootX = g.endX + g.endR * 1.02;
       var baseHitX = g.endX + g.endR * 0.42;
 
-      if (t <= T_ENTER_END) {
-        var eu = easeOutCubic(clamp01(t / T_ENTER_END));
+      if (t <= T_DOT_SETTLE) {
+        var pop = getDotScaleOffset(g, t);
         return {
-          x: g.startX,
-          y: g.startY + (1 - eu) * 6,
-          r: rIdle,
-          sx: 1,
-          sy: 1,
+          x: pop.x,
+          y: pop.y,
+          r: pop.r,
+          sx: pop.sx,
+          sy: pop.sy,
           rot: 0,
-          alpha: eu,
+          alpha: pop.alpha,
           inO: false
         };
       }
@@ -2279,8 +2539,10 @@ gsap.registerPlugin(ScrollTrigger);
 
     var drawEyebrowMorph = function (context: CanvasRenderingContext2D, g: IntroGeometry, t: number) {
       var eb = g.eyebrow;
-      var enterU = easeOutCubic(clamp01(t / T_ENTER_END));
-      var enterY = (1 - enterU) * 6;
+      var enterU = easeOutCubic(clamp01(t / 0.11));
+      var stampScale = getStampDomainScale(g, t);
+      var stampAnchorX = eb.rafiStartX;
+      var stampAnchorY = eb.domainBaselineY - eb.domainFontSize * 0.36;
       // Sequential swap: split and clear domain before fading in the full uppercase author name.
       var splitU = easeInOutCubic(clamp01((t - T_DOT_LAUNCH) / 0.18));
       var siteOutU = easeOutCubic(clamp01((t - T_DOT_LAUNCH) / 0.10));
@@ -2293,7 +2555,14 @@ gsap.registerPlugin(ScrollTrigger);
         var domFill = 'rgba(245,245,242,' + domainAlpha.toFixed(3) + ')';
         var rafiX = eb.rafiStartX + eb.rafiCenterDeltaX * splitU;
         var fernandaX = eb.fernandaStartX + eb.fernandaCenterDeltaX * splitU;
-        var domY = eb.domainBaselineY + enterY;
+        var domY = eb.domainBaselineY;
+
+        context.save();
+        if (Math.abs(stampScale - 1) > 0.001) {
+          context.translate(stampAnchorX, stampAnchorY);
+          context.scale(stampScale, stampScale);
+          context.translate(-stampAnchorX, -stampAnchorY);
+        }
 
         drawGlyphText(context, eb.rafiText, rafiX, domY, eb.domainFont, 'alphabetic', domFill, '-0.02em');
         drawGlyphText(context, eb.fernandaText, fernandaX, domY, eb.domainFont, 'alphabetic', domFill, '-0.02em');
@@ -2306,14 +2575,15 @@ gsap.registerPlugin(ScrollTrigger);
           var siteDriftX = siteOutU * 6;
           context.save();
           var sPivotX = s.inkLeft + s.inkW * 0.5 + siteDriftX;
-          var sPivotY = s.inkBottom + enterY;
+          var sPivotY = s.inkBottom;
           context.translate(sPivotX + sState.tx * eb.domainFontSize, sPivotY);
           if (Math.abs(sState.rot) > 0.001) context.rotate(sState.rot);
           context.translate(-sPivotX, -sPivotY);
-          drawGlyphText(context, s.char, s.charX + siteDriftX, s.drawY + enterY, s.font, s.baseline, siteFill, s.letterSpacing);
+          drawGlyphText(context, s.char, s.charX + siteDriftX, s.drawY, s.font, s.baseline, siteFill, s.letterSpacing);
           context.restore();
           drawGlyphText(context, s.afterText, s.afterX + siteDriftX, domY, eb.domainFont, 'alphabetic', siteFill, '-0.02em');
         }
+        context.restore();
       }
 
       if (nameInU > 0.002) {
@@ -2429,53 +2699,106 @@ gsap.registerPlugin(ScrollTrigger);
       drawFn: (c: CanvasRenderingContext2D) => void,
       fillLeft: number,
       fillRight: number,
-      leftFeather: number,
-      rightFeather: number
+      leftTooth: number,
+      rightTooth: number,
+      leftHeal: number,
+      rightHeal: number
     ) {
       if (!textCtx || fillRight <= fillLeft) return;
-      var clipLeft = Math.max(0, fillLeft - leftFeather);
-      var clipRight = Math.min(maskW, fillRight + rightFeather);
-      if (clipRight <= clipLeft) return;
+      var solidLeft = Math.max(0, fillLeft);
+      var solidRight = Math.min(maskW, fillRight);
+      var lClipLeft = Math.max(0, fillLeft - leftTooth);
+      var lClipW = Math.max(0, fillLeft - lClipLeft);
+      var rClipLeft = Math.max(0, fillRight);
+      var rClipRight = Math.min(maskW, fillRight + rightTooth);
+      var rClipW = Math.max(0, rClipRight - rClipLeft);
 
       textCtx.save();
       textCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
       textCtx.clearRect(0, 0, maskW, maskH);
       drawFn(textCtx);
-      textCtx.globalCompositeOperation = 'destination-in';
-
-      var span = Math.max(1, clipRight - clipLeft);
-      var grad = textCtx.createLinearGradient(clipLeft, 0, clipRight, 0);
-      var ls = clamp01((fillLeft - clipLeft) / span);
-      var rs = clamp01((fillRight - clipLeft) / span);
-
-      if (leftFeather > 0 && ls > 0.001) {
-        grad.addColorStop(0, 'rgba(0,0,0,0)');
-        grad.addColorStop(ls, 'rgba(0,0,0,1)');
-      } else {
-        grad.addColorStop(0, 'rgba(0,0,0,1)');
-      }
-      if (rightFeather > 0 && rs < 0.999) {
-        grad.addColorStop(rs, 'rgba(0,0,0,1)');
-        grad.addColorStop(1, 'rgba(0,0,0,0)');
-      } else {
-        grad.addColorStop(1, 'rgba(0,0,0,1)');
-      }
-
-      textCtx.fillStyle = grad;
-      textCtx.fillRect(0, 0, maskW, maskH);
       textCtx.restore();
 
-      // Hard-clip output to [clipLeft, clipRight] so Canvas gradient clamping never bleeds past a halted edge.
-      target.save();
-      target.beginPath();
-      target.rect(clipLeft, -48, clipRight - clipLeft, maskH + 96);
-      target.clip();
-      target.drawImage(textCanvas, 0, 0, maskW, maskH);
-      target.restore();
+      // Draw crisp solid core clipped strictly to [solidLeft, solidRight] so paused edges never leak.
+      if (solidRight > solidLeft) {
+        target.save();
+        target.beginPath();
+        target.rect(solidLeft, -48, solidRight - solidLeft, maskH + 96);
+        target.clip();
+        target.drawImage(textCanvas, 0, 0, maskW, maskH);
+        target.restore();
+      }
+
+      var hasLeftStrip = leftTooth > 0 && lClipW > 0.2 && stippleLeftPattern;
+      var hasRightStrip = rightTooth > 0 && rClipW > 0.2 && stippleRightPattern;
+      if (!hasLeftStrip && !hasRightStrip) return;
+
+      // Paint healing fill behind the stipple mask so voids turn solid over 100ms after arrival.
+      if (hasLeftStrip && leftHeal > 0.005) {
+        target.save();
+        target.globalAlpha = clamp01(leftHeal);
+        target.beginPath();
+        target.rect(lClipLeft, -48, lClipW, maskH + 96);
+        target.clip();
+        target.drawImage(textCanvas, 0, 0, maskW, maskH);
+        target.restore();
+      }
+      if (hasRightStrip && rightHeal > 0.005) {
+        target.save();
+        target.globalAlpha = clamp01(rightHeal);
+        target.beginPath();
+        target.rect(rClipLeft, -48, rClipW, maskH + 96);
+        target.clip();
+        target.drawImage(textCanvas, 0, 0, maskW, maskH);
+        target.restore();
+      }
+
+      textCtx.save();
+      textCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (hasLeftStrip && leftHeal < 0.995 && stippleLeftPattern) {
+        textCtx.save();
+        textCtx.beginPath();
+        textCtx.rect(lClipLeft, 0, lClipW, maskH);
+        textCtx.clip();
+        textCtx.globalCompositeOperation = 'destination-in';
+        textCtx.translate(fillLeft - stippleToothW, 0);
+        textCtx.fillStyle = stippleLeftPattern;
+        textCtx.fillRect(0, 0, stippleToothW, maskH);
+        textCtx.restore();
+      }
+      if (hasRightStrip && rightHeal < 0.995 && stippleRightPattern) {
+        textCtx.save();
+        textCtx.beginPath();
+        textCtx.rect(rClipLeft, 0, rClipW, maskH);
+        textCtx.clip();
+        textCtx.globalCompositeOperation = 'destination-in';
+        textCtx.translate(fillRight, 0);
+        textCtx.fillStyle = stippleRightPattern;
+        textCtx.fillRect(0, 0, stippleToothW, maskH);
+        textCtx.restore();
+      }
+      textCtx.restore();
+
+      if (hasLeftStrip && leftHeal < 0.995) {
+        target.save();
+        target.beginPath();
+        target.rect(lClipLeft, -48, lClipW, maskH + 96);
+        target.clip();
+        target.drawImage(textCanvas, 0, 0, maskW, maskH);
+        target.restore();
+      }
+      if (hasRightStrip && rightHeal < 0.995) {
+        target.save();
+        target.beginPath();
+        target.rect(rClipLeft, -48, rClipW, maskH + 96);
+        target.clip();
+        target.drawImage(textCanvas, 0, 0, maskW, maskH);
+        target.restore();
+      }
     };
 
     var drawCropMarks = function (context: CanvasRenderingContext2D, g: IntroGeometry, t: number) {
-      var enterU = easeOutCubic(clamp01(t / T_ENTER_END));
+      var enterU = getOutlineEnter(t);
       var exitU = easeInOutCubic(clamp01((t - 3.72) / 0.26));
       var env = enterU * (1 - exitU);
       if (env <= 0.005) return;
@@ -2539,12 +2862,12 @@ gsap.registerPlugin(ScrollTrigger);
     };
 
     var drawHeadlinePoster = function (context: CanvasRenderingContext2D, g: IntroGeometry, t: number, dot: DotState) {
-      var enterU = easeOutCubic(clamp01(t / T_ENTER_END));
+      var enterU = getOutlineEnter(t);
       if (enterU <= 0.002) return;
 
       var inkPaint = '#F5F5F2';
       var inkPad = 24;
-      var softShoulder = g.isNarrow ? 8 : 14;
+      var tooth = stippleToothW;
 
       // Draw dot inside 'o' behind the letterform stroke so 'o' naturally occludes it.
       if (dot.inO) {
@@ -2587,57 +2910,69 @@ gsap.registerPlugin(ScrollTrigger);
         context.restore();
       }
 
-      // Line 0 ink floods outward from 'w' toward both edges.
+      // Line 0 ink floods outward from 'w' toward both edges with a speckled tooth that heals in 100ms.
       if (t >= T_W_HIT) {
         var u0 = easeOutCubic(clamp01((t - T_W_HIT) / 0.42));
+        var h0 = clamp01((t - (T_W_HIT + 0.42)) / INK_HEAL_DUR);
         var wCX = (g.wGlyph.inkLeft + g.wGlyph.inkRight) * 0.5;
         compositeLineInk(
           context,
           function (c) { drawLine0Glyphs(c, g, t, 'fill', inkPaint); },
           lerp(wCX, -inkPad, u0),
           lerp(wCX, maskW + inkPad, u0),
-          softShoulder,
-          softShoulder
+          tooth,
+          tooth,
+          h0,
+          h0
         );
       }
 
-      // Line 1 ink fills leftward from 'o', halts at 'to' while stuck, then floods across 'end,'.
+      // Line 1 ink fills leftward from 'o', keeps the speckled edge held on 'o' while paused, then floods across 'end,'.
       if (t >= T_O_LAND) {
-        var oRightEdge = g.oGlyph.inkRight + 2;
+        var oRightSolid = g.oGlyph.inkRight - Math.max(1.5, tooth * 0.65);
         var l1Left: number;
         var l1Right: number;
-        var rFeather = 0;
+        var l1LeftHeal = 0;
+        var l1RightHeal = 0;
         if (t < T_O_EXIT_OCCLUDED) {
           var u1L = easeOutCubic(clamp01((t - T_O_LAND) / 0.28));
-          l1Left = lerp(oRightEdge, -inkPad, u1L);
-          l1Right = oRightEdge;
+          l1Left = lerp(oRightSolid, -inkPad, u1L);
+          l1Right = oRightSolid;
+          l1LeftHeal = clamp01((t - (T_O_LAND + 0.28)) / INK_HEAL_DUR);
+          l1RightHeal = 0;
         } else {
           var u1R = easeOutCubic(clamp01((t - T_O_EXIT_OCCLUDED) / 0.30));
           l1Left = -inkPad;
-          l1Right = lerp(oRightEdge, maskW + inkPad, u1R);
-          rFeather = softShoulder;
+          l1Right = lerp(oRightSolid, maskW + inkPad, u1R);
+          l1LeftHeal = 1;
+          l1RightHeal = clamp01((t - (T_O_EXIT_OCCLUDED + 0.30)) / INK_HEAL_DUR);
         }
         compositeLineInk(
           context,
           function (c) { drawLine1Glyphs(c, g, t, 'fill', inkPaint); },
           l1Left,
           l1Right,
-          softShoulder,
-          rFeather
+          tooth,
+          tooth,
+          l1LeftHeal,
+          l1RightHeal
         );
       }
 
       // Line 2 ink sweeps right-to-left from 'n' once the dot lands there.
       if (t >= T_N_LAND) {
         var u2 = easeOutCubic(clamp01((t - T_N_LAND) / 0.52));
+        var h2 = clamp01((t - (T_N_LAND + 0.52)) / INK_HEAL_DUR);
         var nRightEdge = g.nGlyph.inkRight + 4;
         compositeLineInk(
           context,
           function (c) { drawLine2Glyphs(c, g, 'fill', inkPaint); },
           lerp(nRightEdge, -inkPad, u2),
           nRightEdge,
-          softShoulder,
-          0
+          tooth,
+          0,
+          h2,
+          1
         );
       }
     };
@@ -2653,6 +2988,7 @@ gsap.registerPlugin(ScrollTrigger);
       var dot = computeDotState(g, t);
       var bloomU = t <= T_VIDEO_REVEAL ? 0 : easeOutCubic(clamp01((t - T_VIDEO_REVEAL) / (T_END - T_VIDEO_REVEAL)));
 
+      drawPaperAmbience(context, g, t);
       drawCropMarks(context, g, t);
 
       context.save();
@@ -2790,6 +3126,13 @@ gsap.registerPlugin(ScrollTrigger);
         introCtx.setTransform(1, 0, 0, 1, 0, 0);
         introCtx.clearRect(0, 0, introCanvasEl.width, introCanvasEl.height);
       }
+      sweepCanvas.width = 0;
+      sweepCanvas.height = 0;
+      paperPattern = null;
+      paperTileCanvas = null;
+      stippleRightPattern = null;
+      stippleLeftPattern = null;
+      stippleRightCanvas = null;
 
       var media = getMediaSource();
       if (media.source) {
@@ -2862,6 +3205,7 @@ gsap.registerPlugin(ScrollTrigger);
         finishIntroImmediate(true);
         return;
       }
+      ensureIntroTextures(introGeom.isNarrow);
 
       introTime = 0;
       introCtx.save();
