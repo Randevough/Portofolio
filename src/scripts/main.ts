@@ -871,10 +871,15 @@ gsap.registerPlugin(ScrollTrigger);
     const T_PRESSURE_STAMP_START = 0.26;
     const T_PRESSURE_STAMP_PEAK = 0.36;
     const T_PRESSURE_STAMP_END = 0.72;
+    const T_DEBOSS_STAMP_START = 0.30;
+    const T_DEBOSS_STAMP_PEAK = 0.36;
+    const T_DEBOSS_STAMP_FADE_END = 1.34;
     const T_HOLD_DOMAIN = 1.00;
     const T_ANTICIP_END = 1.16;
     const T_DOT_LAUNCH = 1.16;
     const T_W_HIT = 1.48;
+    const T_DEBOSS_W_DUR = 0.12;
+    const T_COMMA0_DUR = 0.34;
     const T_W_SPREAD_END = 1.72;
     const T_PRESSURE_W_END = 1.94;
     const T_W_LAUNCH = 1.60;
@@ -888,6 +893,7 @@ gsap.registerPlugin(ScrollTrigger);
     const T_O_DUCK_END = 2.81;
     const T_O_EXIT_OCCLUDED = 2.84;
     const T_N_LAND = 3.10;
+    const T_DEBOSS_N_DUR = 0.08;
     const T_N_SETTLE = 3.20;
     const T_N_PEEK = 3.28;
     const T_DROP_ANTICIP_END = 3.32;
@@ -895,15 +901,15 @@ gsap.registerPlugin(ScrollTrigger);
     const T_DROP_HIT = 3.40;
     const T_VIDEO_PLAY = 3.40;
     const T_OVERSHOOT_END = 3.50;
-    const T_LINE3_INK_END = 3.52;
-    const T_PULLBACK_START = 3.53;
-    const T_SETTLE_X = 3.62;
-    const T_HOLD_END = 3.72;
-    const T_VIDEO_REVEAL = 3.78;
-    const T_DOT_DISSOLVE_END = 3.84;
-    const T_GRAIN_FADE_START = 3.84;
+    const T_LINE3_INK_END = 3.50;
+    const T_PULLBACK_START = 3.51;
+    const T_SETTLE_X = 3.60;
+    const T_HOLD_END = 3.70;
+    const T_VIDEO_REVEAL = 3.70;
+    const T_DOT_DISSOLVE_END = 3.96;
+    const T_GRAIN_FADE_START = 3.70;
     const T_GRAIN_FADE_END = 3.96;
-    const T_VIDEO_FULL = 3.98;
+    const T_VIDEO_FULL = 3.96;
     const T_END = 4.00;
     const INK_HEAL_DUR = 0.10;
     const FIBER_TILE_SIZE = 256;
@@ -925,6 +931,7 @@ gsap.registerPlugin(ScrollTrigger);
     var introTime = 0;
     var isHeroActive = true;
     var hasStartedVideo = false;
+    var hasFinalIntroFrame = false;
     var videoReadyAt: number | null = null;
     var rafId = 0;
 
@@ -936,6 +943,8 @@ gsap.registerPlugin(ScrollTrigger);
     var sweepCtx = sweepCanvas.getContext('2d', { alpha: true });
     var paperTileCanvas: HTMLCanvasElement | null = null;
     var paperPattern: CanvasPattern | null = null;
+    var rippleCanvas = document.createElement('canvas');
+    var rippleCtx = rippleCanvas.getContext('2d');
     var stippleRightCanvas: HTMLCanvasElement | null = null;
     var stippleRightPattern: CanvasPattern | null = null;
     var stippleLeftPattern: CanvasPattern | null = null;
@@ -1042,7 +1051,13 @@ gsap.registerPlugin(ScrollTrigger);
       isNarrow: boolean;
       eyebrow: EyebrowMetrics;
       wGlyph: GlyphMetrics;
+      wAfterCore: string;
+      comma0Glyph: GlyphMetrics | null;
+      comma0StartT: number;
       oGlyph: GlyphMetrics;
+      oAfterCore: string;
+      comma1Glyph: GlyphMetrics | null;
+      comma1StartT: number;
       nGlyph: GlyphMetrics;
     }
 
@@ -1538,6 +1553,28 @@ gsap.registerPlugin(ScrollTrigger);
         maskRect.left,
         false
       );
+      var comma0Idx = line0.text.lastIndexOf(',');
+      var comma0Glyph = comma0Idx > wIdx
+        ? measureGlyphMetrics(
+            lineSpans[0],
+            line0.text,
+            comma0Idx,
+            line0.font,
+            titleFontSize,
+            line0.letterSpacing,
+            getLineLeft(line0),
+            line0.y,
+            'top',
+            maskRect.left,
+            false
+          )
+        : null;
+      var wAfterCore = comma0Glyph ? line0.text.slice(wIdx + 1, comma0Idx) : wGlyph.afterText;
+      var wCXInit = (wGlyph.inkLeft + wGlyph.inkRight) * 0.5;
+      var comma0Frac = comma0Glyph ? clamp01((comma0Glyph.inkLeft - wCXInit) / Math.max(1, maskW + 24 - wCXInit)) : 0;
+      var comma0StartT = comma0Glyph
+        ? Math.max(T_W_HIT + 0.05, Math.min(T_O_LAND - 0.36, T_W_HIT + 0.42 * (1 - Math.cbrt(1 - comma0Frac))))
+        : T_W_HIT;
 
       var toWordIdx = line1.text.indexOf('to');
       var oIdx = toWordIdx >= 0 ? toWordIdx + 1 : line1.text.indexOf('o');
@@ -1555,6 +1592,27 @@ gsap.registerPlugin(ScrollTrigger);
         maskRect.left,
         true
       );
+      var comma1Idx = line1.text.lastIndexOf(',');
+      var comma1Glyph = comma1Idx > oIdx
+        ? measureGlyphMetrics(
+            lineSpans[1],
+            line1.text,
+            comma1Idx,
+            line1.font,
+            titleFontSize,
+            line1.letterSpacing,
+            getLineLeft(line1),
+            line1.y,
+            'top',
+            maskRect.left,
+            false
+          )
+        : null;
+      var oAfterCore = comma1Glyph ? line1.text.slice(oIdx + 1, comma1Idx) : oGlyph.afterText;
+      var comma1Frac = comma1Glyph ? clamp01((comma1Glyph.inkLeft - oGlyph.afterX) / Math.max(1, maskW + 24 - oGlyph.afterX)) : 0;
+      var comma1StartT = comma1Glyph
+        ? Math.max(T_O_EXIT_OCCLUDED + 0.02, Math.min(T_N_SETTLE - 0.18, T_O_EXIT_OCCLUDED + 0.30 * (1 - Math.cbrt(1 - comma1Frac))))
+        : T_O_EXIT_OCCLUDED;
 
       var prodIdx = line2.text.indexOf('production');
       var nIdx = prodIdx >= 0 ? prodIdx + 9 : line2.text.lastIndexOf('n');
@@ -1657,7 +1715,13 @@ gsap.registerPlugin(ScrollTrigger);
           roleBaselineY: roleBaselineY
         },
         wGlyph: wGlyph,
+        wAfterCore: wAfterCore,
+        comma0Glyph: comma0Glyph,
+        comma0StartT: comma0StartT,
         oGlyph: oGlyph,
+        oAfterCore: oAfterCore,
+        comma1Glyph: comma1Glyph,
+        comma1StartT: comma1StartT,
         nGlyph: nGlyph
       };
     };
@@ -2191,8 +2255,8 @@ gsap.registerPlugin(ScrollTrigger);
         return;
       }
 
-      // Moment 3: completely still during 'o' pause (2.08-2.84s). Half-strength response near 'n' (3.10s), flat by 3.40s.
-      if (t >= T_N_LAND && t <= T_DROP_HIT) {
+      // Moment 3: completely still during 'o' pause (2.08-2.84s). Half-strength near 'n' (3.10s), punch pulse on '.' slam (3.40-3.62s).
+      if (t >= T_N_LAND && t < T_DROP_HIT) {
         var nPeak = 3.16;
         var nEnv = t < nPeak
           ? easeOutQuad((t - T_N_LAND) / (nPeak - T_N_LAND))
@@ -2201,6 +2265,143 @@ gsap.registerPlugin(ScrollTrigger);
         var nCx = maskOriginX + g.nGlyph.inkRight + lerp(16, 86, nSpread);
         var nCy = maskOriginY + g.nGlyph.inkBottom + lerp(6, 16, nSpread);
         drawFiberEllipse(nCx, nCy, lerp(96, 200, nSpread), lerp(44, 82, nSpread), -0.14, 0.092 * nEnv);
+      }
+    };
+
+    var drawDebossImpressions = function (context: CanvasRenderingContext2D, g: IntroGeometry, t: number) {
+      if (!textCtx || maskW <= 0 || maskH <= 0) return;
+      var tCtx = textCtx;
+
+      // Desktop-only blind deboss left under rafifernanda.site; fades as domain swaps to author name.
+      if (!g.isNarrow && t >= T_DEBOSS_STAMP_START && t <= T_DEBOSS_STAMP_FADE_END) {
+        var dEnv = 0;
+        if (t < T_DEBOSS_STAMP_PEAK) {
+          dEnv = easeOutCubic((t - T_DEBOSS_STAMP_START) / (T_DEBOSS_STAMP_PEAK - T_DEBOSS_STAMP_START));
+        } else if (t < T_DOT_LAUNCH) {
+          dEnv = 1;
+        } else {
+          dEnv = 1 - easeInCubic((t - T_DOT_LAUNCH) / (T_DEBOSS_STAMP_FADE_END - T_DOT_LAUNCH));
+        }
+        if (dEnv > 0.01) {
+          var eb = g.eyebrow;
+          var stripH = Math.min(Math.floor(textCanvas.height / dpr), Math.ceil(eb.domainFontSize * 2.4));
+          if (stripH > 4) {
+            var yOff = Math.ceil(eb.domainFontSize * 1.4 - eb.domainBaselineY);
+            var dxD = lerp(1.1, 0.85, clamp01((t - T_DEBOSS_STAMP_START) / 0.12));
+            var dyD = lerp(2.0, 1.55, clamp01((t - T_DEBOSS_STAMP_START) / 0.12));
+            var drawDomainRun = function (tc: CanvasRenderingContext2D, ox: number, oy: number, fill: string) {
+              drawGlyphText(tc, eb.rafiText, eb.rafiStartX + ox, eb.domainBaselineY + oy, eb.domainFont, 'alphabetic', fill, '-0.02em');
+              drawGlyphText(tc, eb.fernandaText, eb.fernandaStartX + ox, eb.domainBaselineY + oy, eb.domainFont, 'alphabetic', fill, '-0.02em');
+              drawGlyphText(tc, eb.siteText, eb.siteStartX + ox, eb.domainBaselineY + oy, eb.domainFont, 'alphabetic', fill, '-0.02em');
+            };
+            tCtx.save();
+            tCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            tCtx.clearRect(0, 0, maskW, maskH);
+            drawDomainRun(tCtx, dxD, yOff + dyD, '#F5F5F2');
+            tCtx.globalCompositeOperation = 'destination-out';
+            drawDomainRun(tCtx, 0, yOff, '#000');
+            tCtx.restore();
+
+            context.save();
+            context.globalAlpha = 0.24 * dEnv;
+            context.drawImage(textCanvas, 0, 0, maskW * dpr, stripH * dpr, 0, -yOff, maskW, stripH);
+            context.restore();
+          }
+        }
+      }
+
+      var drawGlyphDeboss = function (glyph: GlyphMetrics, u: number, startDx: number, startDy: number, peakAlpha: number) {
+        var fadeEnv = u < 0.16 ? easeOutQuad(u / 0.16) : 1 - easeInOutCubic((u - 0.16) / 0.84);
+        if (fadeEnv <= 0.01) return;
+        var tighten = easeOutCubic(u);
+        var ox = lerp(startDx, 0.25, tighten);
+        var oy = lerp(startDy, 0.4, tighten);
+        tCtx.save();
+        tCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        tCtx.clearRect(0, 0, maskW, maskH);
+        drawGlyphText(tCtx, glyph.char, glyph.charX + ox, glyph.drawY + oy, glyph.font, glyph.baseline, '#F5F5F2', glyph.letterSpacing);
+        tCtx.globalCompositeOperation = 'destination-out';
+        drawGlyphText(tCtx, glyph.char, glyph.charX, glyph.drawY, glyph.font, glyph.baseline, '#000', glyph.letterSpacing);
+        tCtx.restore();
+
+        context.save();
+        context.globalAlpha = peakAlpha * fadeEnv;
+        context.drawImage(textCanvas, 0, 0, maskW, maskH);
+        context.restore();
+      };
+
+      // Letter 'w' deboss tightens and vanishes within 120ms (1.48-1.60s).
+      if (t >= T_W_HIT && t <= T_W_HIT + T_DEBOSS_W_DUR) {
+        drawGlyphDeboss(
+          g.wGlyph,
+          clamp01((t - T_W_HIT) / T_DEBOSS_W_DUR),
+          g.isNarrow ? 1.5 : 2.5,
+          g.isNarrow ? 2.8 : 4.5,
+          g.isNarrow ? 0.26 : 0.30
+        );
+      }
+
+      // Letter 'n' deboss tightens and vanishes faster within 80ms (3.10-3.18s).
+      if (t >= T_N_LAND && t <= T_N_LAND + T_DEBOSS_N_DUR) {
+        drawGlyphDeboss(
+          g.nGlyph,
+          clamp01((t - T_N_LAND) / T_DEBOSS_N_DUR),
+          g.isNarrow ? 1.0 : 1.6,
+          g.isNarrow ? 1.8 : 3.0,
+          g.isNarrow ? 0.20 : 0.24
+        );
+      }
+    };
+
+    var getCommaSwingAngle = function (g: IntroGeometry, which: 0 | 1, t: number): number {
+      var c = which === 0 ? g.comma0Glyph : g.comma1Glyph;
+      if (!c) return 0;
+      var startT = which === 0 ? g.comma0StartT : g.comma1StartT;
+      var dur = which === 0 ? T_COMMA0_DUR : Math.max(0.18, Math.min(0.30, T_N_SETTLE - g.comma1StartT));
+      if (t <= startT || t >= startT + dur) return 0;
+
+      var u = clamp01((t - startT) / dur);
+      var wave = (Math.sin(u * Math.PI * 2) * Math.pow(1 - u, 1.3)) / 0.72;
+      var arm = Math.max(4, c.inkBottom - (c.inkTop + c.inkH * 0.14));
+      var maxTipPx = g.isNarrow ? 1.0 : (which === 0 ? 4.5 : 3.2);
+      return -(maxTipPx / arm) * wave;
+    };
+
+    var drawCommaGlyph = function (
+      context: CanvasRenderingContext2D,
+      g: IntroGeometry,
+      which: 0 | 1,
+      t: number,
+      mode: 'stroke' | 'fill',
+      paint: string
+    ) {
+      var c = which === 0 ? g.comma0Glyph : g.comma1Glyph;
+      if (!c) return;
+      var angle = getCommaSwingAngle(g, which, t);
+      if (Math.abs(angle) > 0.0005) {
+        var pivotX = c.inkLeft + c.inkW * 0.52;
+        var pivotY = c.inkTop + c.inkH * 0.14;
+        context.save();
+        context.translate(pivotX, pivotY);
+        context.rotate(angle);
+        context.translate(-pivotX, -pivotY);
+        if (mode === 'stroke') {
+          strokeGlyphText(context, c.char, c.charX, c.drawY, c.font, c.fontSize, c.baseline, paint, c.letterSpacing);
+        } else {
+          drawGlyphText(context, c.char, c.charX, c.drawY, c.font, c.baseline, paint, c.letterSpacing);
+        }
+        context.restore();
+      } else if (mode === 'stroke') {
+        strokeGlyphText(context, c.char, c.charX, c.drawY, c.font, c.fontSize, c.baseline, paint, c.letterSpacing);
+      } else {
+        drawGlyphText(context, c.char, c.charX, c.drawY, c.font, c.baseline, paint, c.letterSpacing);
+      }
+      if (c.afterText) {
+        if (mode === 'stroke') {
+          strokeGlyphText(context, c.afterText, c.afterX, c.drawY, c.font, c.fontSize, c.baseline, paint, c.letterSpacing);
+        } else {
+          drawGlyphText(context, c.afterText, c.afterX, c.drawY, c.font, c.baseline, paint, c.letterSpacing);
+        }
       }
     };
 
@@ -2522,8 +2723,8 @@ gsap.registerPlugin(ScrollTrigger);
         };
       }
 
-      if (t <= T_DROP_HIT) {
-        var du = easeInQuad((t - T_DROP_START) / (T_DROP_HIT - T_DROP_START));
+      if (t < T_DROP_HIT) {
+        var du = easeInCubic((t - T_DROP_START) / (T_DROP_HIT - T_DROP_START));
         var dStartX = nPeekX - g.endR * 0.22;
         var dStartY = nPeekY + g.endR * 0.12;
         var dCtrlX = lerp(dStartX, baseHitX, 0.72);
@@ -2534,8 +2735,8 @@ gsap.registerPlugin(ScrollTrigger);
           x: dxPos,
           y: dyPos,
           r: g.endR,
-          sx: lerp(0.96, 1.08, du),
-          sy: lerp(1.04, 0.92, du),
+          sx: lerp(0.96, 0.84, du),
+          sy: lerp(1.04, 1.22, du),
           rot: 0,
           alpha: 1,
           inO: false
@@ -2544,13 +2745,14 @@ gsap.registerPlugin(ScrollTrigger);
 
       if (t <= T_OVERSHOOT_END) {
         var ru = easeOutCubic((t - T_DROP_HIT) / (T_OVERSHOOT_END - T_DROP_HIT));
-        var tinyBounce = Math.sin(Math.min(1, ru * 1.4) * Math.PI) * g.endR * 0.22 * (1 - ru);
+        var tinyBounce = Math.sin(Math.min(1, ru * 1.4) * Math.PI) * g.endR * 0.34 * (1 - ru);
+        var sqDecay = ru < 0.38 ? easeOutCubic(ru / 0.38) : 1;
         return {
           x: lerp(baseHitX, overshootX, ru),
           y: g.endY - tinyBounce,
           r: g.endR,
-          sx: ru < 0.32 ? lerp(1.08, 1.0, ru / 0.32) : 1,
-          sy: ru < 0.32 ? lerp(0.92, 1.0, ru / 0.32) : 1,
+          sx: lerp(1 / 0.84, 1.0, sqDecay),
+          sy: lerp(0.84, 1.0, sqDecay),
           rot: 0,
           alpha: 1,
           inO: false
@@ -2571,13 +2773,15 @@ gsap.registerPlugin(ScrollTrigger);
       }
 
       if (t <= T_SETTLE_X) {
-        var pb = easeInOutSine((t - T_PULLBACK_START) / (T_SETTLE_X - T_PULLBACK_START));
+        var rawPb = clamp01((t - T_PULLBACK_START) / (T_SETTLE_X - T_PULLBACK_START));
+        var pb = 1 - Math.pow(1 - rawPb, 4);
+        var snapSq = Math.sin(rawPb * Math.PI) * 0.08 * (1 - rawPb);
         return {
           x: lerp(overshootX, g.endX, pb),
           y: g.endY,
           r: g.endR,
-          sx: 1,
-          sy: 1,
+          sx: 1 + snapSq,
+          sy: 1 - snapSq,
           rot: 0,
           alpha: 1,
           inO: false
@@ -2698,6 +2902,41 @@ gsap.registerPlugin(ScrollTrigger);
       context.restore();
     };
 
+    var getYieldOffset = function (g: IntroGeometry, t: number, which: 'web' | 'production') {
+      var start = which === 'web' ? T_W_HIT : T_N_LAND;
+      var duration = which === 'web' ? 0.16 : 0.10;
+      var u = (t - start) / duration;
+      if (u <= 0 || u >= 1) return 0;
+      var distance = g.isNarrow ? 1 : (which === 'web' ? 3 : 2);
+      return Math.sin(u * Math.PI) * distance * (which === 'web' ? 1 : -1);
+    };
+
+    var drawYieldingRun = function (
+      context: CanvasRenderingContext2D, text: string, x: number, y: number,
+      font: string, fontSize: number, letterSpacing: string | undefined,
+      mode: 'stroke' | 'fill', paint: string, start: number, end: number, offset: number
+    ) {
+      var drawRun = function (run: string, at: number) {
+        if (mode === 'stroke') strokeGlyphText(context, run, at, y, font, fontSize, 'top', paint, letterSpacing);
+        else drawGlyphText(context, run, at, y, font, 'top', paint, letterSpacing);
+      };
+      if (Math.abs(offset) < 0.001) {
+        drawRun(text, x);
+        return;
+      }
+      context.save();
+      context.font = font;
+      applyCanvasLetterSpacing(context, letterSpacing);
+      var before = text.slice(0, start);
+      var moving = text.slice(start, end);
+      var movingX = x + context.measureText(before).width;
+      var afterX = x + context.measureText(text.slice(0, end)).width;
+      context.restore();
+      drawRun(before, x);
+      drawRun(moving, movingX + offset);
+      drawRun(text.slice(end), afterX);
+    };
+
     var drawLine0Glyphs = function (context: CanvasRenderingContext2D, g: IntroGeometry, t: number, mode: 'stroke' | 'fill', paint: string) {
       var line0 = textCache[0];
       var w = g.wGlyph;
@@ -2730,10 +2969,10 @@ gsap.registerPlugin(ScrollTrigger);
         drawGlyphText(context, w.char, w.charX, w.drawY, w.font, w.baseline, paint, w.letterSpacing);
       }
 
-      if (mode === 'stroke') {
-        strokeGlyphText(context, w.afterText, w.afterX, line0.y, line0.font, g.titleFontSize, 'top', paint, line0.letterSpacing);
-      } else {
-        drawGlyphText(context, w.afterText, w.afterX, line0.y, line0.font, 'top', paint, line0.letterSpacing);
+      drawYieldingRun(context, g.wAfterCore, w.afterX, line0.y, line0.font, g.titleFontSize,
+        line0.letterSpacing, mode, paint, 0, 2, getYieldOffset(g, t, 'web'));
+      if (g.comma0Glyph) {
+        drawCommaGlyph(context, g, 0, t, mode, paint);
       }
     };
 
@@ -2743,11 +2982,14 @@ gsap.registerPlugin(ScrollTrigger);
       if (mode === 'stroke') {
         strokeGlyphText(context, o.beforeText, o.lineLeft, line1.y, line1.font, g.titleFontSize, 'top', paint, line1.letterSpacing);
         drawOTransformed(context, g, t, 'stroke', paint);
-        strokeGlyphText(context, o.afterText, o.afterX, line1.y, line1.font, g.titleFontSize, 'top', paint, line1.letterSpacing);
+        strokeGlyphText(context, g.oAfterCore, o.afterX, line1.y, line1.font, g.titleFontSize, 'top', paint, line1.letterSpacing);
       } else {
         drawGlyphText(context, o.beforeText, o.lineLeft, line1.y, line1.font, 'top', paint, line1.letterSpacing);
         drawOTransformed(context, g, t, 'fill', paint);
-        drawGlyphText(context, o.afterText, o.afterX, line1.y, line1.font, 'top', paint, line1.letterSpacing);
+        drawGlyphText(context, g.oAfterCore, o.afterX, line1.y, line1.font, 'top', paint, line1.letterSpacing);
+      }
+      if (g.comma1Glyph) {
+        drawCommaGlyph(context, g, 1, t, mode, paint);
       }
     };
 
@@ -2758,10 +3000,13 @@ gsap.registerPlugin(ScrollTrigger);
       drawOTransformed(context, g, t, 'fill', paint);
     };
 
-    var drawLine1After = function (context: CanvasRenderingContext2D, g: IntroGeometry, paint: string) {
+    var drawLine1After = function (context: CanvasRenderingContext2D, g: IntroGeometry, t: number, paint: string) {
       var line1 = textCache[1];
       var o = g.oGlyph;
-      drawGlyphText(context, o.afterText, o.afterX, line1.y, line1.font, 'top', paint, line1.letterSpacing);
+      drawGlyphText(context, g.oAfterCore, o.afterX, line1.y, line1.font, 'top', paint, line1.letterSpacing);
+      if (g.comma1Glyph) {
+        drawCommaGlyph(context, g, 1, t, 'fill', paint);
+      }
     };
 
     var drawLine2Period = function (context: CanvasRenderingContext2D, g: IntroGeometry, paint: string) {
@@ -2810,7 +3055,7 @@ gsap.registerPlugin(ScrollTrigger);
       return false;
     };
 
-    var drawLine2Glyphs = function (context: CanvasRenderingContext2D, g: IntroGeometry, mode: 'stroke' | 'fill', paint: string) {
+    var drawLine2Glyphs = function (context: CanvasRenderingContext2D, g: IntroGeometry, t: number, mode: 'stroke' | 'fill', paint: string) {
       var line2 = textCache[2];
       var line2Base = line2.text.endsWith('.') ? line2.text.slice(0, -1) : line2.text;
       var line2Left = line2.x;
@@ -2819,11 +3064,9 @@ gsap.registerPlugin(ScrollTrigger);
       applyCanvasLetterSpacing(context, line2.letterSpacing);
       line2Left = line2.align === 'center' ? (line2.x - context.measureText(line2.text).width * 0.5) : line2.x;
       context.restore();
-      if (mode === 'stroke') {
-        strokeGlyphText(context, line2Base, line2Left, line2.y, line2.font, g.titleFontSize, 'top', paint, line2.letterSpacing);
-      } else {
-        drawGlyphText(context, line2Base, line2Left, line2.y, line2.font, 'top', paint, line2.letterSpacing);
-      }
+      var neighborIndex = Math.max(0, g.nGlyph.beforeText.length - 1);
+      drawYieldingRun(context, line2Base, line2Left, line2.y, line2.font, g.titleFontSize,
+        line2.letterSpacing, mode, paint, neighborIndex, neighborIndex + 1, getYieldOffset(g, t, 'production'));
     };
 
     var compositeLineInk = function (
@@ -2961,7 +3204,7 @@ gsap.registerPlugin(ScrollTrigger);
         var mobilePaint = 'rgba(245,245,242,' + (0.25 * enterU).toFixed(3) + ')';
         drawLine0Glyphs(context, g, t, 'fill', mobilePaint);
         drawLine1Glyphs(context, g, t, 'fill', mobilePaint);
-        drawLine2Glyphs(context, g, 'fill', mobilePaint);
+        drawLine2Glyphs(context, g, t, 'fill', mobilePaint);
       } else {
         // Knockout variable-font interior seams via destination-out so only outer contours remain.
         outlineCtx.save();
@@ -2969,11 +3212,11 @@ gsap.registerPlugin(ScrollTrigger);
         outlineCtx.clearRect(0, 0, maskW, maskH);
         drawLine0Glyphs(outlineCtx, g, t, 'stroke', '#F5F5F2');
         drawLine1Glyphs(outlineCtx, g, t, 'stroke', '#F5F5F2');
-        drawLine2Glyphs(outlineCtx, g, 'stroke', '#F5F5F2');
+        drawLine2Glyphs(outlineCtx, g, t, 'stroke', '#F5F5F2');
         outlineCtx.globalCompositeOperation = 'destination-out';
         drawLine0Glyphs(outlineCtx, g, t, 'fill', '#000');
         drawLine1Glyphs(outlineCtx, g, t, 'fill', '#000');
-        drawLine2Glyphs(outlineCtx, g, 'fill', '#000');
+        drawLine2Glyphs(outlineCtx, g, t, 'fill', '#000');
         outlineCtx.restore();
 
         context.save();
@@ -3027,7 +3270,7 @@ gsap.registerPlugin(ScrollTrigger);
           var h1R = clamp01((t - (T_O_EXIT_OCCLUDED + 0.30)) / INK_HEAL_DUR);
           compositeLineInk(
             context,
-            function (c) { drawLine1After(c, g, inkPaint); },
+            function (c) { drawLine1After(c, g, t, inkPaint); },
             g.oGlyph.afterX,
             lerp(g.oGlyph.afterX, maskW + inkPad, u1R),
             0,
@@ -3038,14 +3281,14 @@ gsap.registerPlugin(ScrollTrigger);
         }
       }
 
-      // Line 2 ink sweeps right-to-left from 'n', finishes by 3.52s, and heals solid by 3.62s.
+      // Line 2 ink sweeps right-to-left and heals solid before the 3.60s hold.
       if (t >= T_N_LAND) {
         var u2 = easeOutCubic(clamp01((t - T_N_LAND) / (T_LINE3_INK_END - T_N_LAND)));
         var h2 = clamp01((t - T_LINE3_INK_END) / INK_HEAL_DUR);
         var nRightEdge = g.nGlyph.inkRight + 4;
         compositeLineInk(
           context,
-          function (c) { drawLine2Glyphs(c, g, 'fill', inkPaint); },
+          function (c) { drawLine2Glyphs(c, g, t, 'fill', inkPaint); },
           lerp(nRightEdge, -inkPad, u2),
           nRightEdge,
           tooth,
@@ -3056,31 +3299,208 @@ gsap.registerPlugin(ScrollTrigger);
       }
     };
 
+    var getRippleState = function (g: IntroGeometry, t: number) {
+      var u = clamp01((t - T_VIDEO_REVEAL) / (T_VIDEO_FULL - T_VIDEO_REVEAL));
+      var band = g.isNarrow ? 26 : 92;
+      var shakeU = (t - T_VIDEO_REVEAL) / 0.09;
+      var shake = shakeU < 0 || shakeU >= 1 ? 0
+        : shakeU < 0.45 ? -(1 - shakeU / 0.45)
+        : 0.5 * (1 - (shakeU - 0.45) / 0.55);
+      return {
+        radius: lerp(-band, g.maxDist + band, easeOutCubic(u)),
+        band: band,
+        amplitude: g.isNarrow ? 1.25 : 2.8,
+        shake: shake * (g.isNarrow ? 1 : 2)
+      };
+    };
+
+    var sampleRipple = function (
+      g: IntroGeometry, state: { radius: number; band: number; amplitude: number; shake: number },
+      x: number, y: number, tile: number
+    ) {
+      var dx = x - g.endX;
+      var dy = y - g.endY;
+      var distance = Math.hypot(dx, dy);
+      var q = (distance - state.radius) / state.band;
+      var bend = Math.abs(q) < 1 ? Math.sin(q * Math.PI) * state.amplitude : 0;
+      var centerLock = clamp01((distance - g.endR * 1.5 - tile) / tile);
+      return {
+        x: (dx / Math.max(1, distance) * bend + state.shake) * centerLock,
+        y: (dy / Math.max(1, distance) * bend + state.shake * 0.65) * centerLock
+      };
+    };
+
+    var createRippleRenderer = function () {
+      var surface = document.createElement('canvas');
+      const gl = surface.getContext('webgl', { alpha: true, premultipliedAlpha: true, preserveDrawingBuffer: true });
+      if (!gl) return null;
+      var compile = function (type: number, source: string) {
+        var shader = gl.createShader(type);
+        if (!shader) return null;
+        gl.shaderSource(shader, source);
+        gl.compileShader(shader);
+        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+          gl.deleteShader(shader);
+          return null;
+        }
+        return shader;
+      };
+      var vertex = compile(gl.VERTEX_SHADER,
+        'attribute vec2 position; varying vec2 uv; void main(){uv=position*.5+.5;gl_Position=vec4(position,0.,1.);}');
+      var fragment = compile(gl.FRAGMENT_SHADER, `
+        precision highp float;
+        uniform sampler2D image;
+        uniform vec2 size;
+        uniform vec2 center;
+        uniform vec4 wave;
+        uniform float lockRadius;
+        varying vec2 uv;
+        void main(){
+          vec2 p=vec2(uv.x,1.-uv.y)*size;
+          vec2 delta=p-center;
+          float distance=length(delta);
+          float q=(distance-wave.x)/wave.y;
+          float bend=abs(q)<1.?sin(q*3.14159265)*wave.z:0.;
+          float locked=smoothstep(lockRadius,lockRadius*1.7,distance);
+          vec2 offset=(delta/max(1.,distance)*bend+vec2(wave.w,wave.w*.65))*locked;
+          vec2 source=(p-offset)/size;
+          gl_FragColor=texture2D(image,vec2(source.x,1.-source.y));
+        }`);
+      var program = gl.createProgram();
+      var buffer = gl.createBuffer();
+      var texture = gl.createTexture();
+      if (!vertex || !fragment || !program || !buffer || !texture) {
+        if (vertex) gl.deleteShader(vertex);
+        if (fragment) gl.deleteShader(fragment);
+        if (program) gl.deleteProgram(program);
+        if (buffer) gl.deleteBuffer(buffer);
+        if (texture) gl.deleteTexture(texture);
+        return null;
+      }
+      gl.attachShader(program, vertex);
+      gl.attachShader(program, fragment);
+      gl.linkProgram(program);
+      gl.deleteShader(vertex);
+      gl.deleteShader(fragment);
+      if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+        gl.deleteProgram(program);
+        gl.deleteBuffer(buffer);
+        gl.deleteTexture(texture);
+        return null;
+      }
+      gl.useProgram(program);
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1,1,-1,-1,1,-1,1,1,-1,1,1]), gl.STATIC_DRAW);
+      var position = gl.getAttribLocation(program, 'position');
+      gl.enableVertexAttribArray(position);
+      gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 1);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, 1);
+      var sizeUniform = gl.getUniformLocation(program, 'size');
+      var centerUniform = gl.getUniformLocation(program, 'center');
+      var waveUniform = gl.getUniformLocation(program, 'wave');
+      var lockUniform = gl.getUniformLocation(program, 'lockRadius');
+      return {
+        canvas: surface,
+        draw: function (source: HTMLCanvasElement, width: number, height: number, cx: number, cy: number,
+          state: { radius: number; band: number; amplitude: number; shake: number }, lockRadius: number) {
+          if (gl.isContextLost()) return false;
+          if (surface.width !== source.width || surface.height !== source.height) {
+            surface.width = source.width;
+            surface.height = source.height;
+          }
+          gl.viewport(0, 0, surface.width, surface.height);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+          gl.uniform2f(sizeUniform, width, height);
+          gl.uniform2f(centerUniform, cx, cy);
+          gl.uniform4f(waveUniform, state.radius, state.band, state.amplitude, state.shake);
+          gl.uniform1f(lockUniform, lockRadius);
+          gl.drawArrays(gl.TRIANGLES, 0, 6);
+          return !gl.isContextLost();
+        },
+        dispose: function () {
+          gl.deleteTexture(texture);
+          gl.deleteBuffer(buffer);
+          gl.deleteProgram(program);
+          surface.width = 0;
+          surface.height = 0;
+        }
+      };
+    };
+    var rippleRenderer: ReturnType<typeof createRippleRenderer> = null;
+
+    var drawSurfaceRipple = function (context: CanvasRenderingContext2D, g: IntroGeometry, t: number) {
+      if (t < T_VIDEO_REVEAL || t >= T_VIDEO_FULL || !rippleCtx || !introCanvasEl) return;
+      var pad = 16;
+      var x0 = Math.floor((maskOriginX - pad) * dpr) / dpr;
+      var y0 = Math.floor((maskOriginY - pad) * dpr) / dpr;
+      var width = Math.ceil((maskW + pad * 2) * dpr) / dpr;
+      var height = Math.ceil((maskH + pad * 2) * dpr) / dpr;
+      var rw = Math.round(width * dpr);
+      var rh = Math.round(height * dpr);
+      if (rippleCanvas.width !== rw || rippleCanvas.height !== rh) {
+        rippleCanvas.width = rw;
+        rippleCanvas.height = rh;
+      }
+      rippleCtx.clearRect(0, 0, rw, rh);
+      rippleCtx.drawImage(introCanvasEl, x0 * dpr, y0 * dpr, rw, rh, 0, 0, rw, rh);
+      var state = getRippleState(g, t);
+      if (rippleRenderer && rippleRenderer.draw(rippleCanvas, width, height,
+        maskOriginX + g.endX - x0, maskOriginY + g.endY - y0, state, g.endR * 1.5)) {
+        context.save();
+        context.setTransform(dpr, 0, 0, dpr, 0, 0);
+        context.clearRect(x0, y0, width, height);
+        context.drawImage(rippleRenderer.canvas, x0, y0, width, height);
+        context.restore();
+        return;
+      }
+      var tile = g.isNarrow ? 4 : 8;
+      context.save();
+      context.setTransform(dpr, 0, 0, dpr, 0, 0);
+      // Resample only moving patches from an immutable snapshot, keeping destination edges joined.
+      for (var y = 0; y < height; y += tile) {
+        for (var x = 0; x < width; x += tile) {
+          var tw = Math.min(tile, width - x);
+          var th = Math.min(tile, height - y);
+          var offset = sampleRipple(g, state, x0 + x + tw * 0.5 - maskOriginX, y0 + y + th * 0.5 - maskOriginY, tile);
+          if (Math.abs(offset.x) + Math.abs(offset.y) < 0.02) continue;
+          context.clearRect(x0 + x, y0 + y, tw, th);
+          context.drawImage(rippleCanvas, (x - offset.x) * dpr, (y - offset.y) * dpr,
+            tw * dpr, th * dpr, x0 + x, y0 + y, tw, th);
+        }
+      }
+      context.restore();
+    };
+
     var drawIntroFrame = function (context: CanvasRenderingContext2D, t: number) {
       var g = introGeom;
       if (!g || !textCtx || maskW === 0 || maskH === 0 || textCache.length < 3) return;
 
-      // Start hidden <video> playback early (3.40s) so motion is live before reveal (3.78s).
+      // Start hidden video playback at 3.40s before the 3.70s ripple.
       if (t >= T_VIDEO_PLAY && isHeroActive && !hasStartedVideo) {
         startVideoPlayback();
       }
 
       var dot = computeDotState(g, t);
       var vu = t <= T_VIDEO_REVEAL ? 0 : clamp01((t - T_VIDEO_REVEAL) / (T_VIDEO_FULL - T_VIDEO_REVEAL));
-
       drawPaperAmbience(context, g, t);
 
       context.save();
       context.translate(maskOriginX, maskOriginY);
 
-      drawEyebrowMorph(context, g, t);
+      drawDebossImpressions(context, g, t);
       if (t < T_VIDEO_FULL) {
         drawHeadlinePoster(context, g, t, dot);
       }
 
-      // Single period glyph dissolves cleanly from orange to ivory inside the real '.' shape (3.72-3.84s).
-      if (t >= T_HOLD_END && t < T_VIDEO_FULL) {
-        var dissolveU = easeInOutSine(clamp01((t - T_HOLD_END) / (T_DOT_DISSOLVE_END - T_HOLD_END)));
+      // Lock the real period for the hold, then dissolve only this glyph during the reveal.
+      if (t >= T_SETTLE_X && t < T_VIDEO_FULL) {
+        var dissolveU = easeInOutSine(clamp01((t - T_VIDEO_REVEAL) / (T_DOT_DISSOLVE_END - T_VIDEO_REVEAL)));
         var periodColor = 'rgb('
           + Math.round(lerp(255, 245, dissolveU)) + ','
           + Math.round(lerp(74, 245, dissolveU)) + ','
@@ -3088,47 +3508,39 @@ gsap.registerPlugin(ScrollTrigger);
         drawLine2Period(context, g, periodColor);
       }
 
-      // Video texture emerges from '.' at 3.78s, sweeps leftward, and fills 100% by 3.98s.
-      if (vu > 0.002) {
-        textCtx.save();
-        textCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        textCtx.clearRect(0, 0, maskW, maskH);
-        drawHeadlineText(textCtx, '#ffffff', null);
-        var hasMedia = drawMediaIntoMask(textCtx, maskW, maskH, 'source-in');
+      // Video follows behind the traveling crest, clipped to the existing headline.
+      if (vu > 0 && ctx) {
+        ctx.save();
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, canvasEl.width / dpr, canvasEl.height / dpr);
+        drawHeadlineText(ctx, '#F5F5F2', null);
+        var hasMedia = drawMediaIntoMask(ctx, maskW, maskH, 'source-in');
+        ctx.restore();
         if (hasMedia) {
-          if (t < T_VIDEO_FULL) {
-            textCtx.globalCompositeOperation = 'destination-in';
-            var spreadU = easeInOutSine(vu);
-            var cx = lerp(g.endX, maskW * 0.36, spreadU);
-            var cy = lerp(g.endY, maskH * 0.52, spreadU);
-            var outerR = Math.max(2, lerp(g.endR * 1.35, g.maxDist * 1.35, Math.pow(vu, 1.15)));
-            var innerR = outerR * (vu < 0.25 ? 0.35 : lerp(0.35, 0.64, (vu - 0.25) / 0.75));
-            var grad = textCtx.createRadialGradient(cx, cy, innerR, cx, cy, outerR);
-            grad.addColorStop(0, 'rgba(0,0,0,1)');
-            grad.addColorStop(1, 'rgba(0,0,0,0)');
-            textCtx.fillStyle = grad;
-            textCtx.fillRect(0, 0, maskW, maskH);
-            textCtx.restore();
-
-            context.save();
-            context.globalAlpha = easeOutQuad(clamp01(vu / 0.20));
-            context.drawImage(textCanvas, 0, 0, maskW, maskH);
-            context.restore();
-          } else {
-            textCtx.restore();
-            context.drawImage(textCanvas, 0, 0, maskW, maskH);
-          }
-        } else {
-          textCtx.restore();
+          var ripple = getRippleState(g, t);
+          var revealRadius = Math.max(0, ripple.radius - ripple.band * 0.2);
+          context.save();
+          context.beginPath();
+          if (t >= T_VIDEO_FULL) context.rect(-24, -24, maskW + 48, maskH + 48);
+          else context.arc(g.endX, g.endY, revealRadius, 0, Math.PI * 2);
+          context.clip();
+          context.drawImage(canvasEl, 0, 0, maskW, maskH);
+          context.restore();
+          hasFinalIntroFrame = t >= T_VIDEO_FULL;
         }
       }
 
       drawPencilTicks(context, g.wGlyph, g.titleFontSize, t);
 
-      if (!dot.inO && t < T_HOLD_END) {
+      if (!dot.inO && t < T_SETTLE_X) {
         drawDot(context, dot);
       }
 
+      context.restore();
+      drawSurfaceRipple(context, g, t);
+      context.save();
+      context.translate(maskOriginX, maskOriginY);
+      drawEyebrowMorph(context, g, t);
       context.restore();
     };
 
@@ -3143,7 +3555,7 @@ gsap.registerPlugin(ScrollTrigger);
         return;
       }
 
-      drawHeadlineText(context, '#ffffff', elapsed);
+      drawHeadlineText(context, '#F5F5F2', elapsed);
 
       if (drawMediaIntoMask(context, maskW, maskH, 'source-in')) {
         if (!isCanvasReady) {
@@ -3215,13 +3627,15 @@ gsap.registerPlugin(ScrollTrigger);
       if (isHeroActive) startVideoPlayback();
 
       // Pre-draw the exact matching hero canvas frame BEFORE releasing the intro canvas overlay.
-      syncCanvasDimensions();
-      if (ctx) {
-        ctx.save();
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        ctx.clearRect(0, 0, canvasEl.width / dpr, canvasEl.height / dpr);
-        drawSteadyFrame(ctx);
-        ctx.restore();
+      if (!hasFinalIntroFrame) {
+        syncCanvasDimensions();
+        if (ctx) {
+          ctx.save();
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          ctx.clearRect(0, 0, canvasEl.width / dpr, canvasEl.height / dpr);
+          drawSteadyFrame(ctx);
+          ctx.restore();
+        }
       }
       var media = getMediaSource();
       if (media.source) {
@@ -3235,6 +3649,12 @@ gsap.registerPlugin(ScrollTrigger);
         introCtx.setTransform(1, 0, 0, 1, 0, 0);
         introCtx.clearRect(0, 0, introCanvasEl.width, introCanvasEl.height);
       }
+      if (rippleRenderer) {
+        rippleRenderer.dispose();
+        rippleRenderer = null;
+      }
+      rippleCanvas.width = 0;
+      rippleCanvas.height = 0;
       sweepCanvas.width = 0;
       sweepCanvas.height = 0;
       paperPattern = null;
@@ -3290,8 +3710,6 @@ gsap.registerPlugin(ScrollTrigger);
       }
       isIntroRunning = true;
       maskEl.classList.add('is-intro-playing');
-      html.classList.remove('hero-intro');
-      html.classList.add('hero-intro-playing');
       syncCanvasDimensions();
       introGeom = measureIntroGeometry();
       if (!introGeom) {
@@ -3299,8 +3717,10 @@ gsap.registerPlugin(ScrollTrigger);
         return;
       }
       ensureIntroTextures(introGeom.isNarrow);
+      rippleRenderer = createRippleRenderer();
 
       introTime = 0;
+      hasFinalIntroFrame = false;
       introCtx.save();
       introCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
       introCtx.clearRect(0, 0, introCanvasEl.width / dpr, introCanvasEl.height / dpr);
@@ -3309,6 +3729,9 @@ gsap.registerPlugin(ScrollTrigger);
 
       attachSkipListeners(window.innerWidth, window.innerHeight);
 
+      gsap.ticker.tick();
+      html.classList.remove('hero-intro');
+      html.classList.add('hero-intro-playing');
       var state = { t: 0 };
       activeIntroTl = gsap.timeline({
         onComplete: function () { finishIntroImmediate(); }
@@ -3350,9 +3773,9 @@ gsap.registerPlugin(ScrollTrigger);
       entries.forEach(function (e) {
         isHeroActive = e.isIntersecting;
         if (isHeroActive) {
-          if (isIntroDone || (isIntroRunning && introTime >= T_VIDEO_REVEAL)) {
-            hasStartedVideo = true;
-            videoEl.play().catch(function () {});
+          if ((isIntroDone || (isIntroRunning && introTime >= T_VIDEO_PLAY)) && videoEl.paused) {
+            if (hasStartedVideo) videoEl.play().catch(function () {});
+            else startVideoPlayback();
           }
           scheduleRender();
         } else {
