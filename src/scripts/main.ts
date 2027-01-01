@@ -290,6 +290,273 @@ gsap.registerPlugin(ScrollTrigger);
       });
     };
 
+    interface CustomSelectApi {
+      close: () => void;
+      setDisabled: (disabled: boolean) => void;
+      syncFromNative: () => void;
+    }
+
+    var SVG_NS = 'http://www.w3.org/2000/svg';
+    var makeSvgIcon = function (cls: string, pathD: string, viewBox: string) {
+      var svg = document.createElementNS(SVG_NS, 'svg');
+      svg.setAttribute('class', cls);
+      svg.setAttribute('viewBox', viewBox);
+      svg.setAttribute('fill', 'none');
+      svg.setAttribute('aria-hidden', 'true');
+      var path = document.createElementNS(SVG_NS, 'path');
+      path.setAttribute('d', pathD);
+      path.setAttribute('stroke', 'currentColor');
+      path.setAttribute('stroke-width', '1.8');
+      path.setAttribute('stroke-linecap', 'round');
+      path.setAttribute('stroke-linejoin', 'round');
+      svg.appendChild(path);
+      return svg;
+    };
+
+    var customSelects: CustomSelectApi[] = [];
+    var enhanceSelect = function (wrap: HTMLElement): CustomSelectApi | null {
+      var rawSelect = $('select', wrap) as HTMLSelectElement | null;
+      var rawLabel = $('label', wrap) as HTMLLabelElement | null;
+      if (!rawSelect || !rawLabel || !rawSelect.id) return null;
+      var selectEl: HTMLSelectElement = rawSelect;
+      var labelEl: HTMLLabelElement = rawLabel;
+
+      var baseId = selectEl.id;
+      var labelId = baseId + '-label';
+      var valueId = baseId + '-value';
+      var listboxId = baseId + '-listbox';
+      var options = Array.from(selectEl.options);
+      if (!options.length) return null;
+
+      labelEl.id = labelId;
+      labelEl.htmlFor = baseId;
+      selectEl.id = baseId + '-native';
+      selectEl.classList.add('visually-hidden');
+      selectEl.tabIndex = -1;
+      selectEl.setAttribute('aria-hidden', 'true');
+
+      var root = document.createElement('div');
+      root.className = 'cselect';
+
+      var trigger = document.createElement('button');
+      trigger.type = 'button';
+      trigger.id = baseId;
+      trigger.className = 'cselect__trigger';
+      trigger.setAttribute('role', 'combobox');
+      trigger.setAttribute('aria-haspopup', 'listbox');
+      trigger.setAttribute('aria-expanded', 'false');
+      trigger.setAttribute('aria-controls', listboxId);
+      trigger.setAttribute('aria-labelledby', labelId + ' ' + valueId);
+      trigger.disabled = selectEl.disabled;
+
+      var valueEl = document.createElement('span');
+      valueEl.id = valueId;
+      valueEl.className = 'cselect__value';
+      trigger.appendChild(valueEl);
+      trigger.appendChild(makeSvgIcon('cselect__chev', 'M3.5 5.75L8 10.25L12.5 5.75', '0 0 16 16'));
+
+      var listbox = document.createElement('div');
+      listbox.id = listboxId;
+      listbox.className = 'cselect__list';
+      listbox.setAttribute('role', 'listbox');
+      listbox.setAttribute('aria-labelledby', labelId);
+      listbox.setAttribute('data-lenis-prevent', '');
+      listbox.hidden = true;
+
+      var optionEls: HTMLDivElement[] = [];
+      var activeIndex = Math.max(0, selectEl.selectedIndex);
+      var isOpen = false;
+      var typeBuffer = '';
+      var typeTimer: ReturnType<typeof setTimeout> | null = null;
+
+      var updateSelectionUI = function () {
+        var idx = selectEl.selectedIndex >= 0 ? selectEl.selectedIndex : 0;
+        valueEl.textContent = options[idx] ? options[idx].text : '';
+        optionEls.forEach(function (el, k) {
+          el.setAttribute('aria-selected', k === idx ? 'true' : 'false');
+        });
+      };
+
+      var setActiveIndex = function (idx: number, shouldScroll?: boolean) {
+        var clamped = Math.max(0, Math.min(optionEls.length - 1, idx));
+        activeIndex = clamped;
+        optionEls.forEach(function (el, k) {
+          el.classList.toggle('is-active', k === clamped);
+        });
+        if (isOpen && optionEls[clamped]) {
+          trigger.setAttribute('aria-activedescendant', optionEls[clamped].id);
+          if (shouldScroll) optionEls[clamped].scrollIntoView({ block: 'nearest' });
+        }
+      };
+
+      var close = function () {
+        if (!isOpen) return;
+        isOpen = false;
+        listbox.hidden = true;
+        wrap.classList.remove('is-open');
+        root.classList.remove('is-up');
+        trigger.setAttribute('aria-expanded', 'false');
+        trigger.removeAttribute('aria-activedescendant');
+      };
+
+      var open = function (initialIndex?: number) {
+        if (trigger.disabled || isOpen) return;
+        customSelects.forEach(function (cs) { if (cs !== api) cs.close(); });
+        isOpen = true;
+        listbox.hidden = false;
+        wrap.classList.add('is-open');
+        trigger.setAttribute('aria-expanded', 'true');
+
+        var rect = trigger.getBoundingClientRect();
+        var menuHeight = Math.min(listbox.scrollHeight + 12, 280);
+        var spaceBelow = window.innerHeight - rect.bottom;
+        root.classList.toggle('is-up', spaceBelow < menuHeight && rect.top > spaceBelow);
+
+        var startIdx = initialIndex !== undefined ? initialIndex : Math.max(0, selectEl.selectedIndex);
+        setActiveIndex(startIdx, true);
+      };
+
+      var commitIndex = function (idx: number) {
+        if (!options[idx]) return;
+        var changed = selectEl.selectedIndex !== idx;
+        selectEl.selectedIndex = idx;
+        updateSelectionUI();
+        if (changed) selectEl.dispatchEvent(new Event('change', { bubbles: true }));
+        close();
+      };
+
+      options.forEach(function (opt, idx) {
+        var optEl = document.createElement('div');
+        optEl.id = baseId + '-opt-' + idx;
+        optEl.className = 'cselect__opt';
+        optEl.setAttribute('role', 'option');
+        optEl.setAttribute('data-value', opt.value);
+        optEl.setAttribute('aria-selected', idx === selectEl.selectedIndex ? 'true' : 'false');
+
+        var textEl = document.createElement('span');
+        textEl.className = 'cselect__opt-label';
+        textEl.textContent = opt.text;
+        optEl.appendChild(textEl);
+        optEl.appendChild(makeSvgIcon('cselect__check', 'M3 8.5L6.5 12L13 4.5', '0 0 16 16'));
+
+        optEl.addEventListener('pointerenter', function () {
+          setActiveIndex(idx, false);
+        });
+        optEl.addEventListener('click', function () {
+          commitIndex(idx);
+          trigger.focus();
+        });
+
+        listbox.appendChild(optEl);
+        optionEls.push(optEl);
+      });
+
+      // Keep focus on the combobox trigger while clicking an option.
+      listbox.addEventListener('mousedown', function (e) { e.preventDefault(); });
+
+      trigger.addEventListener('click', function () {
+        if (isOpen) close();
+        else {
+          trigger.focus();
+          open();
+        }
+      });
+
+      trigger.addEventListener('keydown', function (e) {
+        if (trigger.disabled) return;
+        var key = e.key;
+        if (!isOpen) {
+          if (key === 'Enter' || key === ' ') {
+            e.preventDefault();
+            open();
+          } else if (key === 'ArrowDown') {
+            e.preventDefault();
+            open(Math.max(0, selectEl.selectedIndex));
+          } else if (key === 'ArrowUp') {
+            e.preventDefault();
+            open(selectEl.selectedIndex >= 0 ? selectEl.selectedIndex : options.length - 1);
+          } else if (key === 'Home') {
+            e.preventDefault();
+            open(0);
+          } else if (key === 'End') {
+            e.preventDefault();
+            open(options.length - 1);
+          }
+          return;
+        }
+
+        if (key === 'ArrowDown') {
+          e.preventDefault();
+          setActiveIndex(activeIndex + 1, true);
+        } else if (key === 'ArrowUp') {
+          e.preventDefault();
+          setActiveIndex(activeIndex - 1, true);
+        } else if (key === 'Home') {
+          e.preventDefault();
+          setActiveIndex(0, true);
+        } else if (key === 'End') {
+          e.preventDefault();
+          setActiveIndex(options.length - 1, true);
+        } else if (key === 'Enter' || key === ' ') {
+          e.preventDefault();
+          commitIndex(activeIndex);
+        } else if (key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          close();
+        } else if (key === 'Tab') {
+          close();
+        } else if (key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          if (typeTimer) clearTimeout(typeTimer);
+          typeBuffer += key.toLowerCase();
+          typeTimer = setTimeout(function () { typeBuffer = ''; }, 500);
+          var matchIdx = options.findIndex(function (opt) {
+            return opt.text.toLowerCase().indexOf(typeBuffer) === 0;
+          });
+          if (matchIdx > -1) setActiveIndex(matchIdx, true);
+        }
+      });
+
+      root.addEventListener('focusout', function (e) {
+        if (!isOpen) return;
+        var next = (e as FocusEvent).relatedTarget as Node | null;
+        if (next && root.contains(next)) return;
+        close();
+      });
+
+      root.appendChild(trigger);
+      root.appendChild(listbox);
+      selectEl.insertAdjacentElement('afterend', root);
+      wrap.classList.add('is-enhanced');
+      updateSelectionUI();
+
+      var api: CustomSelectApi = {
+        close: close,
+        setDisabled: function (disabled: boolean) {
+          if (disabled) close();
+          selectEl.disabled = disabled;
+          trigger.disabled = disabled;
+        },
+        syncFromNative: function () {
+          updateSelectionUI();
+        }
+      };
+      return api;
+    };
+
+    freelanceFields.forEach(function (wrap) {
+      var api = enhanceSelect(wrap);
+      if (api) customSelects.push(api);
+    });
+
+    if (customSelects.length) {
+      document.addEventListener('pointerdown', function (e) {
+        var target = e.target as Element | null;
+        if (target && target.closest('.cselect')) return;
+        customSelects.forEach(function (cs) { cs.close(); });
+      });
+    }
+
     var syncInquiryType = function (value?: string | null) {
       var picked = value !== undefined ? value : getSelectedInquiry();
       var isFreelance = picked === 'Freelance project';
@@ -299,6 +566,7 @@ gsap.registerPlugin(ScrollTrigger);
           (ctrl as HTMLSelectElement | HTMLInputElement | HTMLTextAreaElement).disabled = !isFreelance;
         });
       });
+      customSelects.forEach(function (cs) { cs.setDisabled(!isFreelance); });
       var meta = (picked && INQUIRY_META[picked]) || INQUIRY_META['Freelance project'];
       if (msgLabel) msgLabel.textContent = meta.label;
       if (subjectInput) subjectInput.value = meta.subject;
@@ -369,7 +637,10 @@ gsap.registerPlugin(ScrollTrigger);
         if (input) setFieldError(f, input, false);
       });
       setInquiryError(false);
-      setTimeout(function () { syncInquiryType(null); }, 0);
+      setTimeout(function () {
+        syncInquiryType(null);
+        customSelects.forEach(function (cs) { cs.close(); cs.syncFromNative(); });
+      }, 0);
     });
 
     var formMountedAt = Date.now();
