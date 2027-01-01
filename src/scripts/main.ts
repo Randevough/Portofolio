@@ -868,12 +868,15 @@ gsap.registerPlugin(ScrollTrigger);
     const T_DOT_LAND = 0.37;
     const T_DOT_SETTLE = 0.47;
     const T_OUTLINE_END = 0.56;
-    const T_SWEEP_START = 0.24;
-    const T_SWEEP_END = 1.04;
+    const T_PRESSURE_STAMP_START = 0.26;
+    const T_PRESSURE_STAMP_PEAK = 0.36;
+    const T_PRESSURE_STAMP_END = 0.72;
     const T_HOLD_DOMAIN = 1.00;
     const T_ANTICIP_END = 1.16;
     const T_DOT_LAUNCH = 1.16;
     const T_W_HIT = 1.48;
+    const T_W_SPREAD_END = 1.72;
+    const T_PRESSURE_W_END = 1.94;
     const T_W_LAUNCH = 1.60;
     const T_O_ENTER_OCCLUDED = 1.98;
     const T_O_LAND = 2.08;
@@ -885,18 +888,27 @@ gsap.registerPlugin(ScrollTrigger);
     const T_O_DUCK_END = 2.81;
     const T_O_EXIT_OCCLUDED = 2.84;
     const T_N_LAND = 3.10;
-    const T_N_SETTLE = 3.19;
-    const T_N_PEEK = 3.35;
-    const T_DROP_START = 3.35;
-    const T_DROP_HIT = 3.52;
-    const T_OVERSHOOT_END = 3.60;
-    const T_PULLBACK_START = 3.65;
-    const T_SETTLE_X = 3.74;
-    const T_VIDEO_REVEAL = 3.68;
+    const T_N_SETTLE = 3.20;
+    const T_N_PEEK = 3.28;
+    const T_DROP_ANTICIP_END = 3.32;
+    const T_DROP_START = 3.32;
+    const T_DROP_HIT = 3.40;
+    const T_VIDEO_PLAY = 3.40;
+    const T_OVERSHOOT_END = 3.50;
+    const T_LINE3_INK_END = 3.52;
+    const T_PULLBACK_START = 3.53;
+    const T_SETTLE_X = 3.62;
+    const T_HOLD_END = 3.72;
+    const T_VIDEO_REVEAL = 3.78;
+    const T_DOT_DISSOLVE_END = 3.84;
+    const T_GRAIN_FADE_START = 3.84;
+    const T_GRAIN_FADE_END = 3.96;
+    const T_VIDEO_FULL = 3.98;
     const T_END = 4.00;
     const INK_HEAL_DUR = 0.10;
     const FIBER_TILE_SIZE = 256;
     const STIPPLE_H = 256;
+    const VIDEO_CROSSFADE_MS = 220;
 
     var dpr = Math.min(window.devicePixelRatio || 1, 2);
     var isCanvasReady = false;
@@ -913,6 +925,7 @@ gsap.registerPlugin(ScrollTrigger);
     var introTime = 0;
     var isHeroActive = true;
     var hasStartedVideo = false;
+    var videoReadyAt: number | null = null;
     var rafId = 0;
 
     var textCanvas = document.createElement('canvas');
@@ -1018,6 +1031,7 @@ gsap.registerPlugin(ScrollTrigger);
       startX: number;
       startY: number;
       startR: number;
+      endDotX: number;
       endX: number;
       endY: number;
       endR: number;
@@ -1571,7 +1585,8 @@ gsap.registerPlugin(ScrollTrigger);
       var endDotInk = measureDotGlyph(line2.font, titleFontSize);
       var line2Left = line2.align === 'center' ? (line2.x - fullW * 0.5) : line2.x;
       var domDotLeft = fullText.endsWith('.') ? measureCharRangeLeft(lineSpans[2], fullText.length - 1, maskRect.left) : null;
-      var endX = (domDotLeft !== null ? domDotLeft : (line2Left + baseW)) + endDotInk.centerXOffset;
+      var endDotX = domDotLeft !== null ? domDotLeft : (line2Left + baseW);
+      var endX = endDotX + endDotInk.centerXOffset;
       var endY = line2.y + endDotInk.centerYOffset;
       var endR = endDotInk.radius;
 
@@ -1593,6 +1608,7 @@ gsap.registerPlugin(ScrollTrigger);
         startX: startX,
         startY: startY,
         startR: startR,
+        endDotX: endDotX,
         endX: endX,
         endY: endY,
         endR: endR,
@@ -2083,7 +2099,7 @@ gsap.registerPlugin(ScrollTrigger);
     };
 
     var drawPaperAmbience = function (context: CanvasRenderingContext2D, g: IntroGeometry, t: number) {
-      var paperFade = 1 - easeInOutCubic(clamp01((t - 3.66) / (T_END - 3.66)));
+      var paperFade = 1 - easeInOutCubic(clamp01((t - T_GRAIN_FADE_START) / (T_GRAIN_FADE_END - T_GRAIN_FADE_START)));
       if (paperFade <= 0.004 || !paperPattern) return;
 
       var vw = window.innerWidth;
@@ -2094,55 +2110,98 @@ gsap.registerPlugin(ScrollTrigger);
       context.fillRect(0, 0, vw, vh);
       context.restore();
 
-      if (g.isNarrow || !sweepCtx || t < T_SWEEP_START || t > T_SWEEP_END) return;
+      if (!sweepCtx || !paperPattern) return;
+      var sCtx = sweepCtx;
+      var pattern = paperPattern;
 
-      var su = clamp01((t - T_SWEEP_START) / (T_SWEEP_END - T_SWEEP_START));
-      var bandEnv = Math.sin(su * Math.PI);
-      if (bandEnv <= 0.01) return;
+      var drawFiberEllipse = function (
+        cx: number,
+        cy: number,
+        rx: number,
+        ry: number,
+        angle: number,
+        alpha: number
+      ) {
+        if (alpha <= 0.003 || rx <= 2 || ry <= 2) return;
+        sCtx.save();
+        sCtx.setTransform(1, 0, 0, 1, 0, 0);
+        sCtx.clearRect(0, 0, sweepCanvas.width, sweepCanvas.height);
+        sCtx.fillStyle = pattern;
+        sCtx.fillRect(0, 0, sweepCanvas.width, sweepCanvas.height);
+        sCtx.globalCompositeOperation = 'destination-in';
+        sCtx.translate(cx, cy);
+        sCtx.rotate(angle);
+        sCtx.scale(rx, ry);
+        var maskGrad = sCtx.createRadialGradient(0, 0, 0, 0, 0, 1);
+        maskGrad.addColorStop(0, 'rgba(0,0,0,1)');
+        maskGrad.addColorStop(0.45, 'rgba(0,0,0,0.58)');
+        maskGrad.addColorStop(1, 'rgba(0,0,0,0)');
+        sCtx.fillStyle = maskGrad;
+        sCtx.beginPath();
+        sCtx.arc(0, 0, 1, 0, Math.PI * 2);
+        sCtx.fill();
+        sCtx.restore();
 
-      var travel = lerp(-0.42, 1.42, easeInOutSine(su));
-      var diagCenterX = vw * travel;
-      var diagCenterY = vh * travel;
-      var spanX = vw * 0.28;
-      var spanY = vh * 0.28;
+        context.save();
+        context.globalAlpha = alpha * paperFade;
+        context.drawImage(sweepCanvas, 0, 0, vw, vh);
+        context.restore();
+      };
 
-      var sheenGrad = context.createLinearGradient(
-        diagCenterX - spanX,
-        diagCenterY - spanY,
-        diagCenterX + spanX,
-        diagCenterY + spanY
-      );
-      sheenGrad.addColorStop(0, 'rgba(245,245,242,0)');
-      sheenGrad.addColorStop(0.5, 'rgba(245,245,242,' + (0.022 * bandEnv * paperFade).toFixed(4) + ')');
-      sheenGrad.addColorStop(1, 'rgba(245,245,242,0)');
-      context.save();
-      context.fillStyle = sheenGrad;
-      context.fillRect(0, 0, vw, vh);
-      context.restore();
+      // Mobile uses one shorter fiber sweep above the headline, clear of copy and CTAs.
+      if (g.isNarrow) {
+        if (t >= T_PRESSURE_STAMP_START && t <= T_PRESSURE_STAMP_END) {
+          var mEnv = t < T_PRESSURE_STAMP_PEAK
+            ? easeOutCubic((t - T_PRESSURE_STAMP_START) / (T_PRESSURE_STAMP_PEAK - T_PRESSURE_STAMP_START))
+            : 1 - easeInOutCubic((t - T_PRESSURE_STAMP_PEAK) / (T_PRESSURE_STAMP_END - T_PRESSURE_STAMP_PEAK));
+          var mX = lerp(vw * 0.24, vw * 0.72, easeInOutSine(clamp01((t - T_PRESSURE_STAMP_START) / (T_PRESSURE_STAMP_END - T_PRESSURE_STAMP_START))));
+          var mY = Math.max(88, maskOriginY - 22);
+          drawFiberEllipse(mX, mY, vw * 0.30, 56, -0.09, 0.145 * mEnv);
+        }
+        return;
+      }
 
-      sweepCtx.save();
-      sweepCtx.setTransform(1, 0, 0, 1, 0, 0);
-      sweepCtx.clearRect(0, 0, sweepCanvas.width, sweepCanvas.height);
-      sweepCtx.fillStyle = paperPattern;
-      sweepCtx.fillRect(0, 0, sweepCanvas.width, sweepCanvas.height);
-      sweepCtx.globalCompositeOperation = 'destination-in';
-      var fiberMask = sweepCtx.createLinearGradient(
-        diagCenterX - spanX,
-        diagCenterY - spanY,
-        diagCenterX + spanX,
-        diagCenterY + spanY
-      );
-      fiberMask.addColorStop(0, 'rgba(0,0,0,0)');
-      fiberMask.addColorStop(0.5, 'rgba(0,0,0,1)');
-      fiberMask.addColorStop(1, 'rgba(0,0,0,0)');
-      sweepCtx.fillStyle = fiberMask;
-      sweepCtx.fillRect(0, 0, sweepCanvas.width, sweepCanvas.height);
-      sweepCtx.restore();
+      // Moment 1: stamp settle beneath the author/domain slot (0.30s).
+      if (t >= T_PRESSURE_STAMP_START && t <= T_PRESSURE_STAMP_END) {
+        var sEnv = t < T_PRESSURE_STAMP_PEAK
+          ? easeOutCubic((t - T_PRESSURE_STAMP_START) / (T_PRESSURE_STAMP_PEAK - T_PRESSURE_STAMP_START))
+          : 1 - easeInOutCubic((t - T_PRESSURE_STAMP_PEAK) / (T_PRESSURE_STAMP_END - T_PRESSURE_STAMP_PEAK));
+        var stampCx = maskOriginX + g.eyebrow.rafiStartX + g.eyebrow.domainFontSize * 4.4;
+        var stampCy = maskOriginY + g.eyebrow.domainBaselineY + g.eyebrow.domainFontSize * 0.45;
+        var stampSpread = easeOutCubic(clamp01((t - T_PRESSURE_STAMP_START) / 0.26));
+        drawFiberEllipse(stampCx, stampCy, lerp(110, 290, stampSpread), lerp(48, 108, stampSpread), -0.06, 0.165 * sEnv);
+        return;
+      }
 
-      context.save();
-      context.globalAlpha = 0.088 * bandEnv * paperFade;
-      context.drawImage(sweepCanvas, 0, 0, vw, vh);
-      context.restore();
+      // Moment 2: angled sheen spreading outward into empty space left and right of line 1 (1.48s).
+      if (t >= T_W_HIT && t <= T_PRESSURE_W_END) {
+        var wSpreadU = easeOutCubic(clamp01((t - T_W_HIT) / (T_W_SPREAD_END - T_W_HIT)));
+        var wEnv = t < T_W_SPREAD_END
+          ? easeOutQuad((t - T_W_HIT) / (T_W_SPREAD_END - T_W_HIT))
+          : 1 - easeInOutCubic((t - T_W_SPREAD_END) / (T_PRESSURE_W_END - T_W_SPREAD_END));
+        var line0 = textCache[0];
+        var wCy = maskOriginY + line0.y + line0.height * 0.46;
+        var wLeftCx = lerp(maskOriginX + g.wGlyph.inkLeft, Math.max(40, maskOriginX * 0.72), wSpreadU);
+        var wRightCx = lerp(maskOriginX + g.wGlyph.inkRight, Math.min(vw - 80, maskOriginX + maskW + (vw - (maskOriginX + maskW)) * 0.32), wSpreadU);
+        var wRx = lerp(140, Math.min(340, vw * 0.25), wSpreadU);
+        var wRy = lerp(66, 128, wSpreadU);
+        var wTilt = -0.18;
+        drawFiberEllipse(wLeftCx, wCy - 10 * wSpreadU, wRx, wRy, wTilt, 0.16 * wEnv);
+        drawFiberEllipse(wRightCx, wCy + 14 * wSpreadU, wRx * 1.15, wRy * 1.05, wTilt, 0.185 * wEnv);
+        return;
+      }
+
+      // Moment 3: completely still during 'o' pause (2.08-2.84s). Half-strength response near 'n' (3.10s), flat by 3.40s.
+      if (t >= T_N_LAND && t <= T_DROP_HIT) {
+        var nPeak = 3.16;
+        var nEnv = t < nPeak
+          ? easeOutQuad((t - T_N_LAND) / (nPeak - T_N_LAND))
+          : 1 - easeInOutCubic((t - nPeak) / (T_DROP_HIT - nPeak));
+        var nSpread = easeOutCubic(clamp01((t - T_N_LAND) / 0.22));
+        var nCx = maskOriginX + g.nGlyph.inkRight + lerp(16, 86, nSpread);
+        var nCy = maskOriginY + g.nGlyph.inkBottom + lerp(6, 16, nSpread);
+        drawFiberEllipse(nCx, nCy, lerp(96, 200, nSpread), lerp(44, 82, nSpread), -0.14, 0.092 * nEnv);
+      }
     };
 
     var computeDotState = function (g: IntroGeometry, t: number): DotState {
@@ -2180,8 +2239,8 @@ gsap.registerPlugin(ScrollTrigger);
       var nPeekX = n.inkRight + g.endR * 0.44;
       var nPeekY = n.inkTop - g.endR * 0.54;
 
-      var overshootX = g.endX + g.endR * 1.02;
-      var baseHitX = g.endX + g.endR * 0.42;
+      var overshootX = g.endX + g.endR;
+      var baseHitX = g.endX + g.endR * 0.25;
 
       if (t <= T_DOT_SETTLE) {
         var pop = getDotScaleOffset(g, t);
@@ -2434,9 +2493,9 @@ gsap.registerPlugin(ScrollTrigger);
         };
       }
 
-      if (t <= T_DROP_START) {
+      if (t <= T_N_PEEK) {
         var pu = easeInOutSine(clamp01((t - T_N_SETTLE) / (T_N_PEEK - T_N_SETTLE)));
-        var peekDip = pu > 0.65 ? easeInOutSine((pu - 0.65) / 0.35) * g.endR * 0.32 : 0;
+        var peekDip = pu > 0.65 ? easeInOutSine((pu - 0.65) / 0.35) * g.endR * 0.28 : 0;
         return {
           x: lerp(nLandX + g.endR * 0.25, nPeekX, pu),
           y: lerp(nLandY, nPeekY, pu * 0.72) + peekDip,
@@ -2449,18 +2508,34 @@ gsap.registerPlugin(ScrollTrigger);
         };
       }
 
+      if (t <= T_DROP_ANTICIP_END) {
+        var auN = easeInOutSine(clamp01((t - T_N_PEEK) / (T_DROP_ANTICIP_END - T_N_PEEK)));
+        return {
+          x: nPeekX - g.endR * 0.22 * auN,
+          y: nPeekY + g.endR * 0.28 - g.endR * 0.16 * auN,
+          r: g.endR,
+          sx: lerp(1, 1.05, auN),
+          sy: lerp(1, 0.95, auN),
+          rot: 0,
+          alpha: 1,
+          inO: false
+        };
+      }
+
       if (t <= T_DROP_HIT) {
         var du = easeInQuad((t - T_DROP_START) / (T_DROP_HIT - T_DROP_START));
-        var dCtrlX = lerp(nPeekX, baseHitX, 0.72);
-        var dCtrlY = nPeekY + (g.endY - nPeekY) * 0.14;
-        var dxPos = quadBezier(nPeekX, dCtrlX, baseHitX, du);
-        var dyPos = quadBezier(nPeekY + g.endR * 0.10, dCtrlY, g.endY, du);
+        var dStartX = nPeekX - g.endR * 0.22;
+        var dStartY = nPeekY + g.endR * 0.12;
+        var dCtrlX = lerp(dStartX, baseHitX, 0.72);
+        var dCtrlY = dStartY + (g.endY - dStartY) * 0.14;
+        var dxPos = quadBezier(dStartX, dCtrlX, baseHitX, du);
+        var dyPos = quadBezier(dStartY, dCtrlY, g.endY, du);
         return {
           x: dxPos,
           y: dyPos,
           r: g.endR,
-          sx: lerp(0.95, 1.06, du),
-          sy: lerp(1.06, 0.94, du),
+          sx: lerp(0.96, 1.08, du),
+          sy: lerp(1.04, 0.92, du),
           rot: 0,
           alpha: 1,
           inO: false
@@ -2469,13 +2544,13 @@ gsap.registerPlugin(ScrollTrigger);
 
       if (t <= T_OVERSHOOT_END) {
         var ru = easeOutCubic((t - T_DROP_HIT) / (T_OVERSHOOT_END - T_DROP_HIT));
-        var tinyBounce = Math.sin(Math.min(1, ru * 1.4) * Math.PI) * g.endR * 0.28 * (1 - ru);
+        var tinyBounce = Math.sin(Math.min(1, ru * 1.4) * Math.PI) * g.endR * 0.22 * (1 - ru);
         return {
           x: lerp(baseHitX, overshootX, ru),
           y: g.endY - tinyBounce,
           r: g.endR,
-          sx: ru < 0.25 ? lerp(1.22, 1.0, ru / 0.25) : 1,
-          sy: ru < 0.25 ? lerp(0.80, 1.0, ru / 0.25) : 1,
+          sx: ru < 0.32 ? lerp(1.08, 1.0, ru / 0.32) : 1,
+          sy: ru < 0.32 ? lerp(0.92, 1.0, ru / 0.32) : 1,
           rot: 0,
           alpha: 1,
           inO: false
@@ -2509,17 +2584,15 @@ gsap.registerPlugin(ScrollTrigger);
         };
       }
 
-      var suEnd = clamp01((t - T_SETTLE_X) / 0.12);
-      var squash = Math.sin(suEnd * Math.PI * 1.5) * Math.exp(-suEnd * 4.5);
-      var fadeDot = 1 - clamp01((t - T_SETTLE_X) / 0.18);
+      // Hold completely locked on the exact period center (3.62-3.72s) before period-shape color dissolve.
       return {
         x: g.endX,
         y: g.endY,
         r: g.endR,
-        sx: 1 + 0.18 * squash,
-        sy: 1 - 0.15 * squash,
+        sx: 1,
+        sy: 1,
         rot: 0,
-        alpha: fadeDot,
+        alpha: t < T_HOLD_END ? 1 : 0,
         inO: false
       };
     };
@@ -2689,6 +2762,52 @@ gsap.registerPlugin(ScrollTrigger);
       var line1 = textCache[1];
       var o = g.oGlyph;
       drawGlyphText(context, o.afterText, o.afterX, line1.y, line1.font, 'top', paint, line1.letterSpacing);
+    };
+
+    var drawLine2Period = function (context: CanvasRenderingContext2D, g: IntroGeometry, paint: string) {
+      var line2 = textCache[2];
+      var clipLeft = Math.max(g.nGlyph.inkRight + 2, g.endDotX + 0.5);
+      context.save();
+      context.beginPath();
+      context.rect(clipLeft, line2.y - 8, maskW - clipLeft + 32, line2.height + 16);
+      context.clip();
+      context.font = line2.font;
+      context.fillStyle = paint;
+      context.textBaseline = 'top';
+      context.textAlign = line2.align;
+      applyCanvasLetterSpacing(context, line2.letterSpacing);
+      context.fillText(line2.text, line2.x, line2.y);
+      context.restore();
+    };
+
+    var drawMediaIntoMask = function (target: CanvasRenderingContext2D, cWidth: number, cHeight: number, compositeOp: GlobalCompositeOperation): boolean {
+      var hasVideo = videoEl.readyState >= 2;
+      var hasPoster = !!(posterImg && posterImg.complete && posterImg.naturalWidth > 0);
+      if (hasVideo) {
+        if (videoReadyAt === null) videoReadyAt = performance.now();
+        var fadeU = hasPoster ? easeOutCubic(clamp01((performance.now() - videoReadyAt) / VIDEO_CROSSFADE_MS)) : 1;
+        if (fadeU < 0.995 && hasPoster && posterImg) {
+          target.globalCompositeOperation = compositeOp;
+          drawCoverMedia(target, cWidth, cHeight, posterImg, posterImg.naturalWidth || 16, posterImg.naturalHeight || 9);
+          target.save();
+          target.globalCompositeOperation = 'source-atop';
+          target.globalAlpha = fadeU;
+          drawCoverMedia(target, cWidth, cHeight, videoEl, videoEl.videoWidth || 16, videoEl.videoHeight || 9);
+          target.restore();
+        } else {
+          target.globalCompositeOperation = compositeOp;
+          drawCoverMedia(target, cWidth, cHeight, videoEl, videoEl.videoWidth || 16, videoEl.videoHeight || 9);
+        }
+        target.globalCompositeOperation = 'source-over';
+        return true;
+      }
+      if (hasPoster && posterImg) {
+        target.globalCompositeOperation = compositeOp;
+        drawCoverMedia(target, cWidth, cHeight, posterImg, posterImg.naturalWidth || 16, posterImg.naturalHeight || 9);
+        target.globalCompositeOperation = 'source-over';
+        return true;
+      }
+      return false;
     };
 
     var drawLine2Glyphs = function (context: CanvasRenderingContext2D, g: IntroGeometry, mode: 'stroke' | 'fill', paint: string) {
@@ -2919,10 +3038,10 @@ gsap.registerPlugin(ScrollTrigger);
         }
       }
 
-      // Line 2 ink sweeps right-to-left from 'n' once the dot lands there.
+      // Line 2 ink sweeps right-to-left from 'n', finishes by 3.52s, and heals solid by 3.62s.
       if (t >= T_N_LAND) {
-        var u2 = easeOutCubic(clamp01((t - T_N_LAND) / 0.52));
-        var h2 = clamp01((t - (T_N_LAND + 0.52)) / INK_HEAL_DUR);
+        var u2 = easeOutCubic(clamp01((t - T_N_LAND) / (T_LINE3_INK_END - T_N_LAND)));
+        var h2 = clamp01((t - T_LINE3_INK_END) / INK_HEAL_DUR);
         var nRightEdge = g.nGlyph.inkRight + 4;
         compositeLineInk(
           context,
@@ -2941,12 +3060,13 @@ gsap.registerPlugin(ScrollTrigger);
       var g = introGeom;
       if (!g || !textCtx || maskW === 0 || maskH === 0 || textCache.length < 3) return;
 
-      if (t >= T_VIDEO_REVEAL && isHeroActive && !hasStartedVideo) {
+      // Start hidden <video> playback early (3.40s) so motion is live before reveal (3.78s).
+      if (t >= T_VIDEO_PLAY && isHeroActive && !hasStartedVideo) {
         startVideoPlayback();
       }
 
       var dot = computeDotState(g, t);
-      var bloomU = t <= T_VIDEO_REVEAL ? 0 : easeOutCubic(clamp01((t - T_VIDEO_REVEAL) / (T_END - T_VIDEO_REVEAL)));
+      var vu = t <= T_VIDEO_REVEAL ? 0 : clamp01((t - T_VIDEO_REVEAL) / (T_VIDEO_FULL - T_VIDEO_REVEAL));
 
       drawPaperAmbience(context, g, t);
 
@@ -2954,36 +3074,58 @@ gsap.registerPlugin(ScrollTrigger);
       context.translate(maskOriginX, maskOriginY);
 
       drawEyebrowMorph(context, g, t);
-      drawHeadlinePoster(context, g, t, dot);
+      if (t < T_VIDEO_FULL) {
+        drawHeadlinePoster(context, g, t, dot);
+      }
 
-      if (bloomU > 0.002) {
-        var media = getMediaSource();
-        if (media.source) {
-          textCtx.save();
-          textCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-          textCtx.clearRect(0, 0, maskW, maskH);
-          drawHeadlineText(textCtx, '#ffffff', null);
-          textCtx.globalCompositeOperation = 'source-in';
-          drawCoverMedia(textCtx, maskW, maskH, media.source, media.w, media.h);
-          textCtx.globalCompositeOperation = 'destination-in';
-          var bloomR = Math.max(1, lerp(g.endR, g.maxDist * 1.28, bloomU));
-          var grad = textCtx.createRadialGradient(g.endX, g.endY, bloomR * 0.62, g.endX, g.endY, bloomR);
-          grad.addColorStop(0, 'rgba(0,0,0,1)');
-          grad.addColorStop(1, 'rgba(0,0,0,0)');
-          textCtx.fillStyle = grad;
-          textCtx.fillRect(0, 0, maskW, maskH);
+      // Single period glyph dissolves cleanly from orange to ivory inside the real '.' shape (3.72-3.84s).
+      if (t >= T_HOLD_END && t < T_VIDEO_FULL) {
+        var dissolveU = easeInOutSine(clamp01((t - T_HOLD_END) / (T_DOT_DISSOLVE_END - T_HOLD_END)));
+        var periodColor = 'rgb('
+          + Math.round(lerp(255, 245, dissolveU)) + ','
+          + Math.round(lerp(74, 245, dissolveU)) + ','
+          + Math.round(lerp(28, 242, dissolveU)) + ')';
+        drawLine2Period(context, g, periodColor);
+      }
+
+      // Video texture emerges from '.' at 3.78s, sweeps leftward, and fills 100% by 3.98s.
+      if (vu > 0.002) {
+        textCtx.save();
+        textCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        textCtx.clearRect(0, 0, maskW, maskH);
+        drawHeadlineText(textCtx, '#ffffff', null);
+        var hasMedia = drawMediaIntoMask(textCtx, maskW, maskH, 'source-in');
+        if (hasMedia) {
+          if (t < T_VIDEO_FULL) {
+            textCtx.globalCompositeOperation = 'destination-in';
+            var spreadU = easeInOutSine(vu);
+            var cx = lerp(g.endX, maskW * 0.36, spreadU);
+            var cy = lerp(g.endY, maskH * 0.52, spreadU);
+            var outerR = Math.max(2, lerp(g.endR * 1.35, g.maxDist * 1.35, Math.pow(vu, 1.15)));
+            var innerR = outerR * (vu < 0.25 ? 0.35 : lerp(0.35, 0.64, (vu - 0.25) / 0.75));
+            var grad = textCtx.createRadialGradient(cx, cy, innerR, cx, cy, outerR);
+            grad.addColorStop(0, 'rgba(0,0,0,1)');
+            grad.addColorStop(1, 'rgba(0,0,0,0)');
+            textCtx.fillStyle = grad;
+            textCtx.fillRect(0, 0, maskW, maskH);
+            textCtx.restore();
+
+            context.save();
+            context.globalAlpha = easeOutQuad(clamp01(vu / 0.20));
+            context.drawImage(textCanvas, 0, 0, maskW, maskH);
+            context.restore();
+          } else {
+            textCtx.restore();
+            context.drawImage(textCanvas, 0, 0, maskW, maskH);
+          }
+        } else {
           textCtx.restore();
-
-          context.save();
-          context.globalAlpha = clamp01(bloomU * 1.15);
-          context.drawImage(textCanvas, 0, 0, maskW, maskH);
-          context.restore();
         }
       }
 
       drawPencilTicks(context, g.wGlyph, g.titleFontSize, t);
 
-      if (!dot.inO) {
+      if (!dot.inO && t < T_HOLD_END) {
         drawDot(context, dot);
       }
 
@@ -3003,12 +3145,7 @@ gsap.registerPlugin(ScrollTrigger);
 
       drawHeadlineText(context, '#ffffff', elapsed);
 
-      var media = getMediaSource();
-      if (media.source) {
-        context.globalCompositeOperation = 'source-in';
-        drawCoverMedia(context, maskW, maskH, media.source, media.w, media.h);
-        context.globalCompositeOperation = 'source-over';
-
+      if (drawMediaIntoMask(context, maskW, maskH, 'source-in')) {
         if (!isCanvasReady) {
           var isMidAnimation = !isAnimDone && heroStartTime > 0 && (now - heroStartTime < 1150);
           if (!isMidAnimation) {
@@ -3062,7 +3199,7 @@ gsap.registerPlugin(ScrollTrigger);
       }
     };
 
-    var finishIntroImmediate = function (instant: boolean) {
+    var finishIntroImmediate = function () {
       detachSkipListeners();
       if (activeIntroTl) {
         activeIntroTl.kill();
@@ -3072,15 +3209,28 @@ gsap.registerPlugin(ScrollTrigger);
       isIntroDone = true;
       heroStartTime = 1;
       isAnimDone = true;
-      if (instant) {
-        html.classList.add('hero-intro-instant');
-      }
-      setHeroFinalClasses();
+      html.classList.add('hero-intro-instant');
       markIntroSeen();
       startHero();
-      syncCanvasDimensions();
       if (isHeroActive) startVideoPlayback();
 
+      // Pre-draw the exact matching hero canvas frame BEFORE releasing the intro canvas overlay.
+      syncCanvasDimensions();
+      if (ctx) {
+        ctx.save();
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, canvasEl.width / dpr, canvasEl.height / dpr);
+        drawSteadyFrame(ctx);
+        ctx.restore();
+      }
+      var media = getMediaSource();
+      if (media.source) {
+        isCanvasReady = true;
+        maskEl.classList.add('is-canvas-ready');
+      }
+      void canvasEl.offsetWidth;
+
+      setHeroFinalClasses();
       if (introCtx && introCanvasEl) {
         introCtx.setTransform(1, 0, 0, 1, 0, 0);
         introCtx.clearRect(0, 0, introCanvasEl.width, introCanvasEl.height);
@@ -3093,22 +3243,6 @@ gsap.registerPlugin(ScrollTrigger);
       stippleLeftPattern = null;
       stippleRightCanvas = null;
 
-      var media = getMediaSource();
-      if (media.source) {
-        isCanvasReady = true;
-        maskEl.classList.add('is-canvas-ready');
-      }
-      if (!instant) {
-        // Keep the swap from intro canvas to steady video canvas instant with no dark fade dip.
-        html.classList.add('hero-intro-instant');
-      }
-      if (ctx) {
-        ctx.save();
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        ctx.clearRect(0, 0, canvasEl.width / dpr, canvasEl.height / dpr);
-        drawSteadyFrame(ctx);
-        ctx.restore();
-      }
       window.setTimeout(function () {
         html.classList.remove('hero-intro-instant');
       }, 60);
@@ -3117,7 +3251,7 @@ gsap.registerPlugin(ScrollTrigger);
 
     var attachSkipListeners = function (initW: number, initH: number) {
       var skip = function () {
-        if (isIntroRunning) finishIntroImmediate(true);
+        if (isIntroRunning) finishIntroImmediate();
       };
       var skipKeys = new Set(['Tab', 'Enter', ' ', 'ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Escape', 'Home', 'End']);
       var onKeyDown = function (e: KeyboardEvent) {
@@ -3151,7 +3285,7 @@ gsap.registerPlugin(ScrollTrigger);
 
     var startIntro = function () {
       if (!introCtx || !introCanvasEl || !textCtx || !heroAuthorEl) {
-        finishIntroImmediate(true);
+        finishIntroImmediate();
         return;
       }
       isIntroRunning = true;
@@ -3161,7 +3295,7 @@ gsap.registerPlugin(ScrollTrigger);
       syncCanvasDimensions();
       introGeom = measureIntroGeometry();
       if (!introGeom) {
-        finishIntroImmediate(true);
+        finishIntroImmediate();
         return;
       }
       ensureIntroTextures(introGeom.isNarrow);
@@ -3177,7 +3311,7 @@ gsap.registerPlugin(ScrollTrigger);
 
       var state = { t: 0 };
       activeIntroTl = gsap.timeline({
-        onComplete: function () { finishIntroImmediate(false); }
+        onComplete: function () { finishIntroImmediate(); }
       });
       activeIntroTl.to(state, {
         t: T_END,
@@ -3238,7 +3372,7 @@ gsap.registerPlugin(ScrollTrigger);
 
     window.addEventListener('pageshow', function (e) {
       if (e.persisted && isIntroRunning) {
-        finishIntroImmediate(true);
+        finishIntroImmediate();
       } else if (e.persisted) {
         setHeroFinalClasses();
         syncCanvasDimensions();
@@ -3258,7 +3392,7 @@ gsap.registerPlugin(ScrollTrigger);
         if (canAnimate && (window.scrollY || 0) <= 8 && !window.location.hash) {
           startIntro();
         } else {
-          finishIntroImmediate(true);
+          finishIntroImmediate();
         }
       };
 
