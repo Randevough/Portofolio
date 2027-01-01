@@ -287,7 +287,10 @@ html.menu-open .navmenu{transform:none;visibility:visible;transition-delay:0s;}
 
 .hero{position:relative;z-index:1;min-height:100svh;max-width:var(--max);margin:0 auto;
   padding:118px var(--pad) clamp(36px,5vh,52px);display:flex;flex-direction:column;overflow-x:clip;}
-.hero__inner{flex:1;display:flex;flex-direction:column;justify-content:center;
+.hero__ambient-canvas{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;
+  z-index:0;display:none;}
+html.motion.hero-intro-playing .hero__ambient-canvas{display:block;}
+.hero__inner{position:relative;z-index:1;flex:1;display:flex;flex-direction:column;justify-content:center;
   padding-bottom:clamp(20px,4vh,48px);}
 .hero__eyebrow{color:var(--muted);margin-bottom:clamp(18px,3.4vh,34px);
   display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
@@ -338,7 +341,7 @@ html.motion.hero-intro-instant .hero__line > span{transform:none !important;}
   margin-top:clamp(26px,4.5vh,54px);padding-top:0;}
 .hero__lede{max-width:46ch;color:var(--muted);font-size:.97rem;}
 .hero__actions{display:flex;gap:12px;flex-wrap:wrap;}
-.hero__meta{display:flex;justify-content:space-between;align-items:center;color:var(--dim);
+.hero__meta{position:relative;z-index:1;display:flex;justify-content:space-between;align-items:center;color:var(--dim);
   border-top:1px solid var(--line);padding-top:14px;}
 .hero__scroll{display:inline-flex;align-items:center;gap:9px;}
 .hero__scroll i{width:1px;height:22px;background:var(--line-2);position:relative;overflow:hidden;}
@@ -954,7 +957,7 @@ html.footreveal .footspacer{display:block;}
   .grain,.marquee__group,.hero__scroll i::after{animation:none;}
   .spot,.srail{display:none;}
   .pt{display:none;}
-  .hero__canvas,.hero__intro-canvas,.hero__domain{display:none !important;}
+  .hero__canvas,.hero__intro-canvas,.hero__ambient-canvas,.hero__domain{display:none !important;}
   .hero__mask.is-canvas-ready .hero__title{opacity:1;}
   .hero__title{mix-blend-mode:normal;background:transparent;color:var(--text);opacity:1 !important;}
   .hero__eyebrow,.hero__foot .hero__lede,.hero__foot .hero__actions,.hero__meta{opacity:1 !important;transform:none !important;animation:none !important;}

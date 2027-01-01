@@ -821,7 +821,7 @@ gsap.registerPlugin(ScrollTrigger);
         if (copyTimer) clearTimeout(copyTimer);
         cBtn.classList.toggle('is-copied', isSuccess);
         cBtn.classList.toggle('is-copy-err', !isSuccess);
-        if (copyLabel) copyLabel.textContent = isSuccess ? 'Copied! ✓' : 'Copy failed';
+        if (copyLabel) copyLabel.textContent = isSuccess ? 'Copied! âœ“' : 'Copy failed';
         copyTimer = setTimeout(function () {
           cBtn.classList.remove('is-copied', 'is-copy-err');
           if (copyLabel) copyLabel.textContent = 'Copy';
@@ -845,6 +845,9 @@ gsap.registerPlugin(ScrollTrigger);
   var heroVideo = $('[data-hero-video]') as HTMLVideoElement | null;
   var heroCanvas = $('[data-hero-canvas]') as HTMLCanvasElement | null;
   var heroIntroCanvas = $('[data-hero-intro-canvas]') as HTMLCanvasElement | null;
+  var heroAmbientCanvas = $('[data-hero-ambient-canvas]') as HTMLCanvasElement | null;
+  var heroMetaEl = $('.hero__meta') as HTMLElement | null;
+  var heroFootEl = $('.hero__foot') as HTMLElement | null;
   var heroTitleEl = $('[data-hero-title]') as HTMLElement | null;
   var heroDomain = $('[data-hero-domain]') as HTMLElement | null;
   var heroDomainLeft = $('[data-hero-domain-left]') as HTMLElement | null;
@@ -856,9 +859,11 @@ gsap.registerPlugin(ScrollTrigger);
     const videoEl = heroVideo;
     const canvasEl = heroCanvas;
     const introCanvasEl = heroIntroCanvas;
+    const ambientCanvasEl = heroAmbientCanvas;
     const titleEl = heroTitleEl;
     const ctx = canvasEl.getContext('2d', { alpha: true });
     const introCtx = introCanvasEl ? introCanvasEl.getContext('2d', { alpha: true }) : null;
+    const ambientCtx = ambientCanvasEl ? ambientCanvasEl.getContext('2d', { alpha: true }) : null;
     const lineSpans = Array.from(titleEl.querySelectorAll('.hero__line > span')) as HTMLElement[];
     const INTRO_SEEN_KEY = 'rv_hero_intro_done';
 
@@ -996,6 +1001,69 @@ gsap.registerPlugin(ScrollTrigger);
 
     var textCache: TextSpanCache[] = [];
     var introGeom: IntroGeometry | null = null;
+
+    type AmbientVariant = 'night' | 'morning' | 'afternoon';
+    interface AmbientMetrics {
+      vw: number;
+      vh: number;
+      isNarrow: boolean;
+      bandTop: number;
+      bandBottom: number;
+      metaCenterY: number;
+      variant: AmbientVariant;
+    }
+    var ambientMetrics: AmbientMetrics | null = null;
+
+    var resolveWibAmbientVariant = function (): AmbientVariant {
+      try {
+        var params = new URLSearchParams(window.location.search);
+        var forced = (params.get('ambience') || '').toLowerCase();
+        if (forced === 'night' || forced === 'morning' || forced === 'afternoon') {
+          return forced;
+        }
+      } catch (err) {}
+
+      var hour = 20;
+      try {
+        var formatted = new Intl.DateTimeFormat('en-GB', {
+          timeZone: 'Asia/Jakarta',
+          hour: '2-digit',
+          hourCycle: 'h23'
+        }).format(new Date());
+        var parsed = parseInt(formatted, 10);
+        if (!isNaN(parsed)) hour = parsed % 24;
+      } catch (err) {
+        hour = (new Date().getUTCHours() + 7) % 24;
+      }
+
+      if (hour >= 5 && hour <= 10) return 'morning';
+      if (hour >= 11 && hour <= 17) return 'afternoon';
+      return 'night';
+    };
+
+    var measureAmbientMetrics = function (): AmbientMetrics {
+      var vw = window.innerWidth;
+      var vh = window.innerHeight;
+      var isNarrow = vw <= 820;
+      var metaRect = heroMetaEl ? heroMetaEl.getBoundingClientRect() : null;
+      var footRect = heroFootEl ? heroFootEl.getBoundingClientRect() : null;
+      var metaTop = metaRect ? Math.min(metaRect.top, vh - 36) : (vh - 64);
+      var metaBottom = metaRect ? Math.min(metaRect.bottom, vh) : vh;
+      var metaCenterY = (metaTop + metaBottom) * 0.5;
+      var safeFloor = footRect ? footRect.bottom + (isNarrow ? 18 : 22) : (metaTop - (isNarrow ? 26 : 86));
+      var desiredTop = isNarrow ? (metaTop - 16) : (metaTop - 92);
+      var bandTop = Math.max(0, Math.min(metaTop - 8, Math.max(safeFloor, desiredTop)));
+      var bandBottom = Math.min(vh, Math.max(bandTop + (isNarrow ? 34 : 58), metaBottom + (isNarrow ? 12 : 42)));
+      return {
+        vw: vw,
+        vh: vh,
+        isNarrow: isNarrow,
+        bandTop: bandTop,
+        bandBottom: bandBottom,
+        metaCenterY: metaCenterY,
+        variant: resolveWibAmbientVariant()
+      };
+    };
 
     var clamp01 = function (v: number): number { return v < 0 ? 0 : v > 1 ? 1 : v; };
     var lerp = function (a: number, b: number, u: number): number { return a + (b - a) * u; };
@@ -1466,6 +1534,15 @@ gsap.registerPlugin(ScrollTrigger);
         introCanvasEl.style.height = vh + 'px';
         textCanvas.width = Math.round(rect.width * dpr);
         textCanvas.height = Math.round(rect.height * dpr);
+      }
+      if (isIntroRunning && ambientCanvasEl) {
+        // Render soft background ambience at 1x to avoid mobile fillrate cost.
+        var avw = window.innerWidth;
+        var avh = window.innerHeight;
+        ambientCanvasEl.width = Math.max(1, Math.round(avw));
+        ambientCanvasEl.height = Math.max(1, Math.round(avh));
+        ambientCanvasEl.style.width = avw + 'px';
+        ambientCanvasEl.style.height = avh + 'px';
       }
       updateMetrics();
     };
@@ -2192,6 +2269,355 @@ gsap.registerPlugin(ScrollTrigger);
       context.restore();
     };
 
+    var drawCornerWash = function (target: CanvasRenderingContext2D, vw: number, vh: number, r: number, g: number, b: number, alpha: number, radiusScale: number) {
+      if (alpha <= 0.001) return;
+      var rad = Math.max(vw, vh) * radiusScale;
+      var grad = target.createRadialGradient(vw * 1.02, -vh * 0.04, 0, vw * 1.02, -vh * 0.04, rad);
+      grad.addColorStop(0, 'rgba(' + r + ',' + g + ',' + b + ',' + alpha.toFixed(4) + ')');
+      grad.addColorStop(0.55, 'rgba(' + r + ',' + g + ',' + b + ',' + (alpha * 0.36).toFixed(4) + ')');
+      grad.addColorStop(1, 'rgba(' + r + ',' + g + ',' + b + ',0)');
+      target.fillStyle = grad;
+      target.fillRect(vw * 0.25, 0, vw * 0.75, vh * 0.75);
+    };
+
+    var traceLeafTip = function (
+      target: CanvasRenderingContext2D,
+      anchorX: number,
+      anchorY: number,
+      angle: number,
+      len: number,
+      halfW: number,
+      curve: number
+    ) {
+      target.save();
+      target.translate(anchorX, anchorY);
+      target.rotate(angle);
+      target.beginPath();
+      target.moveTo(0, 0);
+      target.bezierCurveTo(len * 0.28, -halfW * 1.15 + curve * 0.4, len * 0.68, -halfW * 0.62 + curve, len, curve * 0.85);
+      target.bezierCurveTo(len * 0.66, halfW * 0.72 + curve * 0.95, len * 0.26, halfW * 0.98 + curve * 0.2, 0, 0);
+      target.closePath();
+      target.fill();
+      target.restore();
+    };
+
+    var drawTopRightWindowGobo = function (target: CanvasRenderingContext2D, m: AmbientMetrics, t: number) {
+      var envIn = easeOutCubic(clamp01((t + 0.06) / 0.46));
+      var holdFade = m.variant === 'afternoon'
+        ? (1 - 0.18 * easeInOutSine(clamp01((t - 0.90) / 1.40)))
+        : (1 - 0.24 * easeInOutSine(clamp01((t - 1.00) / 1.30)));
+      var envOut = 1 - easeInOutCubic(clamp01((t - 2.30) / 0.70));
+      var env = envIn * holdFade * envOut;
+      if (env <= 0.002) return;
+
+      var vw = m.vw;
+      var vh = m.vh;
+      if (m.isNarrow) {
+        if (m.variant === 'morning') {
+          drawCornerWash(target, vw, vh, 246, 232, 204, 0.055 * env, 0.42);
+        } else if (m.variant === 'afternoon') {
+          drawCornerWash(target, vw, vh, 255, 214, 158, 0.060 * env, 0.44);
+        } else {
+          drawCornerWash(target, vw, vh, 198, 212, 234, 0.045 * env, 0.40);
+        }
+        return;
+      }
+
+      var baseRgb = m.variant === 'morning'
+        ? '250,236,208'
+        : (m.variant === 'afternoon' ? '255,214,158' : '200,214,236');
+      var baseAlpha = m.variant === 'morning'
+        ? 0.092
+        : (m.variant === 'afternoon' ? 0.102 : 0.080);
+
+      // Ambient corner falloff behind the projected window panes.
+      if (m.variant === 'morning') {
+        drawCornerWash(target, vw, vh, 248, 236, 214, 0.058 * env, 0.44);
+      } else if (m.variant === 'afternoon') {
+        drawCornerWash(target, vw, vh, 255, 208, 148, 0.062 * env, 0.50);
+      } else {
+        drawCornerWash(target, vw, vh, 194, 210, 234, 0.052 * env, 0.44);
+      }
+
+      var originX = vw * 1.03;
+      var originY = -vh * 0.04;
+      var reach = m.variant === 'afternoon' ? 1.18 : 1.0;
+
+      // Project a 2x2 window frame with mullion gaps or slanted afternoon streaks.
+      target.save();
+      target.beginPath();
+
+      var addQuad = function (x0: number, y0: number, x1: number, y1: number, x2: number, y2: number, x3: number, y3: number) {
+        target.moveTo(x0, y0);
+        target.lineTo(x1, y1);
+        target.lineTo(x2, y2);
+        target.lineTo(x3, y3);
+        target.closePath();
+      };
+
+      if (m.variant === 'afternoon') {
+        // Long slanted sun streaks entering from offscreen top-right.
+        for (var si = 0; si < 3; si++) {
+          var sTopX = vw * (0.76 + si * 0.095);
+          var sWidth = vw * (0.046 + (si === 1 ? 0.018 : 0));
+          var sLenX = vw * (0.31 * reach);
+          var sLenY = vh * (0.43 * reach + si * 0.03);
+          addQuad(
+            sTopX, -vh * 0.03,
+            sTopX + sWidth, -vh * 0.03,
+            sTopX + sWidth - sLenX, sLenY,
+            sTopX - sLenX, sLenY
+          );
+        }
+      } else {
+        // 2x2 angled window panes with dark kusen gaps separating them.
+        var ux = -vw * 0.25;
+        var uy = vh * 0.29;
+        var vx = vw * 0.135;
+        var vy = vh * 0.085;
+        var gapU = 0.07;
+        var gapV = 0.09;
+        var paneOriginX = vw * 0.77;
+        var paneOriginY = -vh * 0.05;
+        var pt = function (pu: number, pv: number) {
+          return {
+            x: paneOriginX + ux * pu + vx * pv,
+            y: paneOriginY + uy * pu + vy * pv
+          };
+        };
+        var uRanges = [[0.0, 0.56], [0.56 + gapU, 1.18]];
+        var vRanges = [[0.0, 0.90], [0.90 + gapV, 1.92]];
+        for (var ui = 0; ui < uRanges.length; ui++) {
+          for (var vi = 0; vi < vRanges.length; vi++) {
+            var p0 = pt(uRanges[ui][0], vRanges[vi][0]);
+            var p1 = pt(uRanges[ui][0], vRanges[vi][1]);
+            var p2 = pt(uRanges[ui][1], vRanges[vi][1]);
+            var p3 = pt(uRanges[ui][1], vRanges[vi][0]);
+            addQuad(p0.x, p0.y, p1.x, p1.y, p2.x, p2.y, p3.x, p3.y);
+          }
+        }
+      }
+
+      target.clip();
+
+      var beamGrad = target.createLinearGradient(originX, originY, vw * (m.variant === 'afternoon' ? 0.44 : 0.56), vh * (m.variant === 'afternoon' ? 0.56 : 0.48));
+      beamGrad.addColorStop(0, 'rgba(' + baseRgb + ',' + (baseAlpha * env).toFixed(4) + ')');
+      beamGrad.addColorStop(0.45, 'rgba(' + baseRgb + ',' + (baseAlpha * 0.62 * env).toFixed(4) + ')');
+      beamGrad.addColorStop(0.82, 'rgba(' + baseRgb + ',' + (baseAlpha * 0.16 * env).toFixed(4) + ')');
+      beamGrad.addColorStop(1, 'rgba(' + baseRgb + ',0)');
+      target.fillStyle = beamGrad;
+      target.fillRect(vw * 0.35, 0, vw * 0.65, vh * 0.72);
+
+      // Cut out swaying leaf-tip silhouettes from the light beam so shadows never look darker than the room.
+      var leafStrength = m.variant === 'morning' ? 0.62 : (m.variant === 'afternoon' ? 0.40 : 0.54);
+      target.globalCompositeOperation = 'destination-out';
+      target.fillStyle = 'rgba(0,0,0,' + (leafStrength * Math.min(1, env * 1.1)).toFixed(3) + ')';
+      var sway1 = Math.sin(t * 1.45 + 0.2) * 0.036;
+      var sway2 = Math.sin(t * 1.05 + 1.4) * 0.030;
+      var leafScale = Math.min(vw * 0.17, vh * 0.26);
+
+      if (m.variant === 'afternoon') {
+        traceLeafTip(target, vw * 1.01, -vh * 0.015, 2.18 + sway1, leafScale * 1.08, leafScale * 0.105, -leafScale * 0.11);
+        traceLeafTip(target, vw * 1.03, vh * 0.115, 2.58 + sway2, leafScale * 0.92, leafScale * 0.088, -leafScale * 0.08);
+      } else {
+        traceLeafTip(target, vw * 1.00, -vh * 0.020, 2.12 + sway1, leafScale * 1.12, leafScale * 0.112, -leafScale * 0.12);
+        traceLeafTip(target, vw * 1.03, vh * 0.095, 2.66 + sway2, leafScale * 0.96, leafScale * 0.092, leafScale * 0.08);
+        if (m.variant === 'morning') {
+          var sway3 = Math.sin(t * 1.25 + 2.5) * 0.026;
+          traceLeafTip(target, vw * 0.92, -vh * 0.035, 1.98 + sway3, leafScale * 0.88, leafScale * 0.085, -leafScale * 0.09);
+        }
+      }
+
+      target.restore();
+    };
+
+    var ambientScratch = document.createElement('canvas');
+    ambientScratch.width = 256;
+    ambientScratch.height = 96;
+    var ambientScratchCtx = ambientScratch.getContext('2d', { alpha: true });
+
+    var drawFeatheredWindow = function (
+      target: CanvasRenderingContext2D,
+      x: number,
+      w: number,
+      topY: number,
+      botY: number,
+      skewX: number,
+      rgb: string,
+      alpha: number
+    ) {
+      if (alpha <= 0.001 || w <= 2 || x + w + Math.abs(skewX) < -24 || x - Math.abs(skewX) > target.canvas.width + 24) return;
+      var h = Math.max(8, botY - topY);
+      var drawX = Math.min(x, x + skewX);
+      var drawW = w + Math.abs(skewX);
+
+      if (ambientScratchCtx) {
+        var sw = ambientScratch.width;
+        var sh = ambientScratch.height;
+        var skewFrac = Math.min(0.45, Math.abs(skewX) / Math.max(1, drawW));
+        var startTop = skewX >= 0 ? sw * skewFrac : 0;
+        var endTop = skewX >= 0 ? sw : sw * (1 - skewFrac);
+        var startBot = skewX >= 0 ? 0 : sw * skewFrac;
+        var endBot = skewX >= 0 ? sw * (1 - skewFrac) : sw;
+
+        ambientScratchCtx.save();
+        ambientScratchCtx.setTransform(1, 0, 0, 1, 0, 0);
+        ambientScratchCtx.clearRect(0, 0, sw, sh);
+
+        var gradH = ambientScratchCtx.createLinearGradient(0, 0, sw, 0);
+        gradH.addColorStop(0, 'rgba(' + rgb + ',0)');
+        gradH.addColorStop(0.18, 'rgba(' + rgb + ',' + alpha.toFixed(4) + ')');
+        gradH.addColorStop(0.50, 'rgba(' + rgb + ',' + (alpha * 1.06).toFixed(4) + ')');
+        gradH.addColorStop(0.82, 'rgba(' + rgb + ',' + alpha.toFixed(4) + ')');
+        gradH.addColorStop(1, 'rgba(' + rgb + ',0)');
+
+        ambientScratchCtx.beginPath();
+        ambientScratchCtx.moveTo(startTop, 0);
+        ambientScratchCtx.lineTo(endTop, 0);
+        ambientScratchCtx.lineTo(endBot, sh);
+        ambientScratchCtx.lineTo(startBot, sh);
+        ambientScratchCtx.closePath();
+        ambientScratchCtx.fillStyle = gradH;
+        ambientScratchCtx.fill();
+
+        ambientScratchCtx.globalCompositeOperation = 'destination-in';
+        var gradV = ambientScratchCtx.createLinearGradient(0, 0, 0, sh);
+        gradV.addColorStop(0, 'rgba(0,0,0,0)');
+        gradV.addColorStop(0.24, 'rgba(0,0,0,0.88)');
+        gradV.addColorStop(0.58, 'rgba(0,0,0,1)');
+        gradV.addColorStop(0.84, 'rgba(0,0,0,0.70)');
+        gradV.addColorStop(1, 'rgba(0,0,0,0)');
+        ambientScratchCtx.fillStyle = gradV;
+        ambientScratchCtx.fillRect(0, 0, sw, sh);
+        ambientScratchCtx.restore();
+
+        target.drawImage(ambientScratch, drawX, topY, drawW, h);
+        return;
+      }
+
+      var fallbackV = target.createLinearGradient(0, topY, 0, botY);
+      fallbackV.addColorStop(0, 'rgba(' + rgb + ',0)');
+      fallbackV.addColorStop(0.55, 'rgba(' + rgb + ',' + alpha.toFixed(4) + ')');
+      fallbackV.addColorStop(1, 'rgba(' + rgb + ',0)');
+      target.save();
+      target.beginPath();
+      target.moveTo(x + skewX, topY);
+      target.lineTo(x + w + skewX, topY);
+      target.lineTo(x + w, botY);
+      target.lineTo(x, botY);
+      target.closePath();
+      target.fillStyle = fallbackV;
+      target.fill();
+      target.restore();
+    };
+
+    var drawBottomAmbience = function (target: CanvasRenderingContext2D, m: AmbientMetrics, t: number) {
+      if (t < 0.36 || t > 2.98) return;
+      var vw = m.vw;
+      var topY = m.bandTop;
+      var botY = m.bandBottom;
+      var bandH = Math.max(24, botY - topY);
+
+      var fadeIn = easeOutCubic(clamp01((t - 0.36) / 0.20));
+      var fadeOut = 1 - easeInOutCubic(clamp01((t - 2.55) / 0.42));
+      var env = fadeIn * fadeOut;
+      if (env <= 0.002) return;
+
+      if (m.isNarrow) {
+        // Mobile: one thin subtle light band sweeping along the bottom edge.
+        var lead = 1.00 - 0.74 * (t - 0.40);
+        var stripW = vw * 0.72;
+        var sx = lead * vw;
+        var rgbMob = m.variant === 'morning'
+          ? '245,232,208'
+          : (m.variant === 'afternoon' ? '255,214,158' : '255,194,122');
+        var peakMob = m.variant === 'night' ? 0.085 : 0.068;
+
+        // Quiet dip during stuck-in-o stillness (1.08 - 1.30s).
+        var pauseDip = (t >= 1.02 && t <= 1.38)
+          ? (1 - 0.74 * Math.sin(clamp01((t - 1.02) / 0.36) * Math.PI))
+          : 1;
+        drawFeatheredWindow(target, sx, stripW, topY + bandH * 0.14, botY - bandH * 0.06, bandH * 0.25, rgbMob, peakMob * env * pauseDip);
+        return;
+      }
+
+      if (m.variant === 'morning') {
+        var mLead = 1.05 - 1.24 * (t - 0.40);
+        var mx = mLead * vw;
+        var mw = vw * 0.92;
+        var mCalm = (t >= 1.02 && t <= 1.38)
+          ? (1 - 0.42 * Math.sin(clamp01((t - 1.02) / 0.36) * Math.PI))
+          : 1;
+        drawFeatheredWindow(target, mx, mw, topY + bandH * 0.14, botY, bandH * 0.25, '246,236,214', 0.068 * env * mCalm);
+        return;
+      }
+
+      if (m.variant === 'afternoon') {
+        var aLead = 1.02 - 1.18 * (t - 0.40);
+        var aPanes = [
+          { off: 0.00, w: 0.30, a: 0.068 },
+          { off: 0.72, w: 0.36, a: 0.082 },
+          { off: 1.20, w: 0.26, a: 0.054 }
+        ];
+        for (var ai = 0; ai < aPanes.length; ai++) {
+          var ap = aPanes[ai];
+          drawFeatheredWindow(target, (aLead + ap.off) * vw, ap.w * vw, topY + bandH * 0.06, botY, bandH * 0.42, '255,212,154', ap.a * env);
+        }
+        return;
+      }
+
+      // Night default: passing train window reflections sweeping right-to-left.
+      // Gap (0.44..0.88) crosses viewport center right during stuck-in-o stillness (1.08-1.30s).
+      var leadX = 1.00 - 1.42 * (t - 0.40);
+      var skew = bandH * 0.26;
+      var trainTop = topY + bandH * 0.08;
+      var trainBot = botY - bandH * 0.04;
+
+      var windows = [
+        // Carriage 1: dim night panes entering from 0.40s.
+        { off: 0.00, w: 0.12, rgb: '192,208,228', a: 0.050 },
+        { off: 0.16, w: 0.12, rgb: '176,192,214', a: 0.036 },
+        { off: 0.32, w: 0.12, rgb: '214,200,180', a: 0.058 },
+        // Inter-carriage gap: 0.44..0.88 (44vw wide calm break during stuck-in-o stillness).
+        // Carriage 2: warmer-lit carriage mixed with dim panes.
+        { off: 0.88, w: 0.12, rgb: '188,202,222', a: 0.042 },
+        { off: 1.04, w: 0.16, rgb: '255,190,118', a: 0.105 },
+        { off: 1.24, w: 0.16, rgb: '255,202,138', a: 0.092 },
+        { off: 1.44, w: 0.14, rgb: '188,200,218', a: 0.044 },
+        { off: 1.62, w: 0.16, rgb: '255,186,108', a: 0.074 },
+        { off: 1.82, w: 0.14, rgb: '170,182,198', a: 0.028 },
+        { off: 2.02, w: 0.19, rgb: '240,190,132', a: 0.062 }
+      ];
+
+      // Subtle continuous under-carriage reflection rail, broken across the gap.
+      var drawRail = function (startOff: number, endOff: number, rgb: string, alpha: number) {
+        var rx = (leadX + startOff) * vw;
+        var rw = (endOff - startOff) * vw;
+        if (rx + rw < 0 || rx > vw) return;
+        var rGrad = target.createLinearGradient(rx, 0, rx + rw, 0);
+        rGrad.addColorStop(0, 'rgba(' + rgb + ',0)');
+        rGrad.addColorStop(0.10, 'rgba(' + rgb + ',' + (alpha * env).toFixed(4) + ')');
+        rGrad.addColorStop(0.90, 'rgba(' + rgb + ',' + (alpha * env).toFixed(4) + ')');
+        rGrad.addColorStop(1, 'rgba(' + rgb + ',0)');
+        target.fillStyle = rGrad;
+        target.fillRect(Math.max(0, rx), trainBot - 16, Math.min(vw, rx + rw) - Math.max(0, rx), 10);
+      };
+      drawRail(-0.01, 0.45, '196,210,228', 0.022);
+      drawRail(0.87, 2.22, '255,196,128', 0.030);
+
+      for (var wi = 0; wi < windows.length; wi++) {
+        var win = windows[wi];
+        drawFeatheredWindow(target, (leadX + win.off) * vw, win.w * vw, trainTop, trainBot, skew, win.rgb, win.a * env);
+      }
+    };
+
+    var drawAmbientFrame = function (context: CanvasRenderingContext2D, t: number) {
+      var m = ambientMetrics;
+      if (!m || t < 0 || t >= T_END) return;
+      drawTopRightWindowGobo(context, m, t);
+      drawBottomAmbience(context, m, t);
+    };
+
     var drawSteadyFrame = function (context: CanvasRenderingContext2D) {
       var now = performance.now();
       isAnimDone = (heroStartTime === 1) || (heroStartTime > 0 && now - heroStartTime > 1350);
@@ -2232,6 +2658,15 @@ gsap.registerPlugin(ScrollTrigger);
           introCtx.clearRect(0, 0, iw, ih);
           drawIntroFrame(introCtx, introTime);
           introCtx.restore();
+        }
+        if (ambientCtx && ambientCanvasEl) {
+          var aw = ambientCanvasEl.width;
+          var ah = ambientCanvasEl.height;
+          if (aw > 0 && ah > 0) {
+            ambientCtx.setTransform(1, 0, 0, 1, 0, 0);
+            ambientCtx.clearRect(0, 0, aw, ah);
+            drawAmbientFrame(ambientCtx, introTime);
+          }
         }
       } else if (ctx) {
         var cw = canvasEl.width / dpr;
@@ -2291,6 +2726,10 @@ gsap.registerPlugin(ScrollTrigger);
       if (introCtx && introCanvasEl) {
         introCtx.setTransform(1, 0, 0, 1, 0, 0);
         introCtx.clearRect(0, 0, introCanvasEl.width, introCanvasEl.height);
+      }
+      if (ambientCtx && ambientCanvasEl) {
+        ambientCtx.setTransform(1, 0, 0, 1, 0, 0);
+        ambientCtx.clearRect(0, 0, ambientCanvasEl.width, ambientCanvasEl.height);
       }
 
       var media = getMediaSource();
@@ -2364,6 +2803,7 @@ gsap.registerPlugin(ScrollTrigger);
         finishIntroImmediate(true);
         return;
       }
+      ambientMetrics = measureAmbientMetrics();
 
       introTime = 0;
       introCtx.save();
@@ -2371,6 +2811,11 @@ gsap.registerPlugin(ScrollTrigger);
       introCtx.clearRect(0, 0, introCanvasEl.width / dpr, introCanvasEl.height / dpr);
       drawIntroFrame(introCtx, 0);
       introCtx.restore();
+      if (ambientCtx && ambientCanvasEl) {
+        ambientCtx.setTransform(1, 0, 0, 1, 0, 0);
+        ambientCtx.clearRect(0, 0, ambientCanvasEl.width, ambientCanvasEl.height);
+        drawAmbientFrame(ambientCtx, 0);
+      }
 
       attachSkipListeners(window.innerWidth, window.innerHeight);
 
